@@ -33,7 +33,7 @@ public class HiddenTnt : MonoBehaviour
             if (placed == count) break;
             Vector3 at = transform.TransformPoint(spot);
             if (Physics.CheckBox(at + Vector3.up * 0.46f, new Vector3(0.36f, 0.42f, 0.36f))) continue;
-            Instantiate(prefab, at + Vector3.up * 0.01f, Quaternion.Euler(0, Random.Range(-35f, 35f), 0), transform);
+            Instantiate(prefab, at, Quaternion.Euler(0, Random.Range(-35f, 35f), 0), transform);
             previous.Add(spot);
             placed++;
         }

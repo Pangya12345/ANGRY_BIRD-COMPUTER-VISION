@@ -33,9 +33,9 @@ public static class AnimeLandscape
     public static float BeachHeight(float x, float z)
     {
         float shore = Shore(x, z);
-        float sand = Mathf.Lerp(-0.5f, 0, Ease(0, 4.5f, shore)) + Mathf.Min(0, shore) * 0.13f;
+        float sand = Mathf.Lerp(-0.5f, 0, Ease(0, 2.8f, shore)) + Mathf.Min(0, shore) * 0.13f;
         float dune = Ease(12f, 34f, -x) * Ease(1, 14, shore) * (1.5f + Mathf.PerlinNoise(x * 0.06f + 4, z * 0.06f) * 6f);
-        float ripples = Ease(10f, 14f, Mathf.Abs(x)) * (Mathf.PerlinNoise(x * 0.3f, z * 0.3f) - 0.5f) * 0.3f * Ease(2, 6, shore);
+        float ripples = Ease(12f, 16f, Mathf.Abs(x)) * (Mathf.PerlinNoise(x * 0.3f, z * 0.3f) - 0.5f) * 0.3f * Ease(2, 6, shore);
         return Mathf.Max(sand + dune + ripples, -9f);
     }
 

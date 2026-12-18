@@ -711,7 +711,7 @@ public static partial class AnimeSceneBuilder
         BuildTower(normal);
         BuildWall(normal, 5, 2, -4f);
         Shield(normal, 0, 3.42f, -2.05f, 2.2f, 0.9f);
-        Rocks(normal, (-4.9f, -4.3f, 1.9f), (4.9f, -4.5f, 1.8f), (0.2f, -6.2f, 1.3f));
+        Rocks(normal, (-5.2f, -4.3f, 1.9f), (5.2f, -4.5f, 1.8f), (0.2f, -6.2f, 1.3f));
         Target(normal, 0, 0, -1.3f);
         Target(normal, 0, 3.42f, -0.5f);
         Target(normal, 0, 6.72f, 0);
@@ -730,7 +730,7 @@ public static partial class AnimeSceneBuilder
         BuildWall(hard, 7, 3, -4f);
         Shield(hard, 0, 3.42f, -2.05f, 2.6f, 1.2f);
         Shield(hard, 0, 6.72f, -1.08f, 2f, 0.7f, 0.28f);
-        Rocks(hard, (-5.6f, -4.4f, 2.3f), (5.6f, -4.6f, 2.2f), (-3.4f, -8.1f, 1.3f), (3f, -9.2f, 1.35f));
+        Rocks(hard, (-6.9f, -4.4f, 2.3f), (6.8f, -4.6f, 2.2f), (-3.4f, -8.1f, 1.3f), (3f, -9.2f, 1.35f));
         Target(hard, 0, 0, -1.3f);
         Target(hard, 0, 3.42f, -0.5f);
         Target(hard, 0, 6.72f, 0.1f);
@@ -754,7 +754,7 @@ public static partial class AnimeSceneBuilder
         Shield(beach, 0, 3.42f, -2.05f, 3.2f, 1.35f, 0.35f, iron);
         foreach (int side in new[] { -1, 1 }) Shield(beach, side * 2.75f, 3.42f, -2.05f, 1.5f, 1f);
         Shield(beach, 0, 6.72f, -1.08f, 2.1f, 1f, 0.28f, iron);
-        Rocks(beach, (-5.2f, -4.6f, 2.6f), (5.3f, -4.8f, 2.5f), (-3.6f, -8.8f, 1.45f), (3.2f, -10f, 1.5f), (0.1f, -7f, 1.3f));
+        Rocks(beach, (-6.4f, -4.7f, 2.6f), (6.3f, -4.8f, 2.5f), (-3.6f, -8.8f, 1.45f), (3.2f, -10f, 1.5f), (0.1f, -7.4f, 1.3f));
         Target(beach, 0, 0, -1.3f);
         Target(beach, 0, 3.42f, -0.5f);
         Target(beach, 0, 6.72f, 0.1f);
@@ -762,7 +762,7 @@ public static partial class AnimeSceneBuilder
         {
             float top = BuildTurret(beach, side * 7.3f, 5, true);
             Target(beach, side * 7.3f, top, -0.45f);
-            Shield(beach, side * 7.3f, top, -1.5f, 1.6f, 1.3f, 0.3f, iron);
+            Shield(beach, side * 7.3f, top, -1.5f, 1.4f, 1.3f, 0.3f, iron);
             Target(beach, side * 9.9f, 0, -1.6f);
             Bunker(beach, side * 9.9f, -1.6f);
         }
@@ -789,10 +789,13 @@ public static partial class AnimeSceneBuilder
     }
 
     /// <summary>A slab standing upright in front of a target. It has to be knocked over or shot past.</summary>
-    static void Shield(Transform stage, float x, float y, float z, float width, float height, float thick = 0.4f, Material mat = null) =>
-        Block(stage, mat ? mat : stone, Destructible.Kind.Stone, new Vector3(width, height, thick), x, y, z);
+    static void Shield(Transform stage, float x, float y, float z, float width, float height, float thick = 0.4f, Material mat = null)
+    {
+        var rb = Block(stage, mat ? mat : stone, Destructible.Kind.Stone, new Vector3(width, height, thick), x, y, z).GetComponent<Rigidbody>();
+        rb.mass = Mathf.Min(rb.mass, 10f); // the light wooden floors below creep and fold under anything heavier
+    }
 
-    /// <summary>Boulders that never move: (x, z, size).</summary>
+    /// <summary>Boulders that never move: (x, z, size). Keep them about one size clear of any block: an overlap shoves the fort apart.</summary>
     static void Rocks(Transform stage, params (float x, float z, float size)[] at)
     {
         int i = 0;
@@ -824,7 +827,7 @@ public static partial class AnimeSceneBuilder
     static float BuildTurret(Transform stage, float x, int blocks, bool roofed)
     {
         const float Z = -0.6f;
-        for (int i = 0; i < blocks; i++) Block(stage, stone, Destructible.Kind.Stone, new Vector3(1.5f, 0.8f, 1.5f), x, i * 0.8f, Z);
+        for (int i = 0; i < blocks; i++) Block(stage, stone, Destructible.Kind.Stone, new Vector3(1.5f, 0.8f, 2.1f), x, i * 0.8f, Z); // deep enough to carry a shield on its front edge
         float top = blocks * 0.8f;
         Block(stage, plank, Destructible.Kind.Wood, new Vector3(2.4f, 0.22f, 2.2f), x, top, Z);
         top += 0.22f;
