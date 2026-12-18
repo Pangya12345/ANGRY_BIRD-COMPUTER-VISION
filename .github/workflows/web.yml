@@ -1,5 +1,5 @@
 # Puts the newest version of the game on the web after every push:
-#   https://pangya12345.github.io/ANGRY_BIRD-COMPUTER-VISION/
+#   https://pangya12345.github.io/FURIOUS-FUEL/
 # GitHub builds the game with Unity, which needs a Unity licence. Add these once under
 # Settings > Secrets and variables > Actions > New repository secret:
 #   UNITY_LICENSE   the whole text of the .ulf licence file   UNITY_EMAIL   UNITY_PASSWORD

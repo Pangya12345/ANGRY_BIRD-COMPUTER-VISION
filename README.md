@@ -2,7 +2,7 @@
 
 A 3D slingshot game you play with your bare hands in front of a webcam, or with the mouse.
 
-**Play it in your browser: https://pangya12345.github.io/ANGRY_BIRD-COMPUTER-VISION/**
+**Play it in your browser: https://pangya12345.github.io/FURIOUS-FUEL/**
 
 Nothing to install. Press **ON** in the camera window to play with your hands: the picture is only looked at inside your own browser and is never sent anywhere.
 
