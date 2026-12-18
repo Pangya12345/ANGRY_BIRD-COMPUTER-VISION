@@ -9,6 +9,7 @@ public partial class TrackerLink
     [DllImport("__Internal")] static extern void FuriousHandsStop();
     [DllImport("__Internal")] static extern void FuriousHandsNext();
     [DllImport("__Internal")] static extern void FuriousHandsCenter();
+    [DllImport("__Internal")] static extern void FuriousHandsUnlock();
     [DllImport("__Internal")] static extern string FuriousHandsRead();
     [DllImport("__Internal")] static extern int FuriousHandsViewSize();
     [DllImport("__Internal")] static extern void FuriousHandsDraw(int texture);
@@ -40,6 +41,8 @@ public partial class TrackerLink
 
     public void NextCamera() => FuriousHandsNext();
     public void Center() => FuriousHandsCenter();
+    /// <summary>Back to aiming: the fist was meant for something else.</summary>
+    public void Unlock() => FuriousHandsUnlock();
     public void Install() { }
 
     void Hide()

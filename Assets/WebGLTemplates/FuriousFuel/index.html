@@ -14,15 +14,25 @@
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
   #cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vmin; color: #fff;
     font-family: Lilita, system-ui, sans-serif; text-align: center; transition: opacity .7s; user-select: none;
-    background: radial-gradient(120% 90% at 50% 110%, #ff8a3c 0%, #d83a5f 34%, #5a2a86 64%, #1c1040 100%); }
+    background: url(title.webp) center / cover, radial-gradient(120% 90% at 50% 110%, #ff8a3c 0%, #d83a5f 34%, #5a2a86 64%, #1c1040 100%); }
   #cover.gone { opacity: 0; pointer-events: none; }
   h1 { margin: 0; font-size: 17vmin; line-height: .84; font-weight: 400; transform: rotate(-4deg); filter: drop-shadow(0 .8vmin 0 #2a0b2a) drop-shadow(0 2vmin 3vmin #0006); animation: sway 3.4s ease-in-out infinite; }
   h1 span { display: block; background: linear-gradient(#fff07a, #ff7a24 80%); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 0 .1em; }
   h1 span + span { font-size: 1.3em; background-image: linear-gradient(#ffb04a, #f0223f 85%); }
-  #track { width: min(60vmin, 80vw); height: 3.2vmin; min-height: 14px; border-radius: 99px; background: #0005; padding: .6vmin; box-shadow: inset 0 .4vmin 1vmin #0007; }
-  #fill { height: 100%; width: 4%; border-radius: 99px; background: linear-gradient(#ffe98a, #f08a24); transition: width .25s; }
-  #note { font-size: max(15px, 2.6vmin); letter-spacing: .04em; min-height: 1.3em; max-width: 86vw; opacity: .92; }
+  /* The button works from the first moment; the colour running through it shows how much of the game is here. */
+  #play { position: relative; overflow: hidden; width: min(52vmin, 80vw); height: 15vmin; border: .9vmin solid #fff2b8; border-radius: 99px; background: #7a4a2c; color: #fff; cursor: pointer;
+    font: 400 9vmin/1 Lilita, system-ui, sans-serif; text-shadow: 0 .5vmin 0 #6b2a10; box-shadow: 0 1vmin 0 #7c3414, 0 2vmin 3vmin #0007; transition: transform .12s; }
+  #play:hover { transform: scale(1.04); } #play:active, #play.on { transform: translateY(.6vmin) scale(.98); }
+  #play:focus-visible { outline: .6vmin solid #fff; outline-offset: .6vmin; }
+  #fill { position: absolute; inset: 0 auto 0 0; width: 4%; background: linear-gradient(#ffe98a, #f08a24); transition: width .25s; }
+  #play span { position: relative; }
+  #note { font-size: max(15px, 2.6vmin); letter-spacing: .04em; min-height: 1.3em; max-width: 86vw; padding: .3em 1em; border-radius: 99px; background: #1c1040b0; }
   @keyframes sway { 50% { transform: rotate(-2.4deg) scale(1.025); } }
+  /* A phone held upright would show a tiny game. */
+  #turn { display: none; position: fixed; inset: 0; z-index: 2; background: #1c1040; color: #fff; font: 400 8vw/1.3 Lilita, system-ui, sans-serif; text-align: center; align-items: center; justify-content: center; flex-direction: column; gap: 8vw; }
+  #turn i { width: 22vw; height: 38vw; border: 1.6vw solid #ffb04a; border-radius: 4vw; animation: turn 2.4s ease-in-out infinite; }
+  @keyframes turn { 0%, 25% { transform: none; } 60%, 100% { transform: rotate(-90deg); } }
+  @media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }
   @media (prefers-reduced-motion: reduce) { h1 { animation: none; } }
 </style>
 </head>
@@ -30,14 +40,25 @@
 <canvas id="unity-canvas" tabindex="-1" aria-label="{{{ PRODUCT_NAME }}}"></canvas>
 <div id="cover">
   <h1><span>FURIOUS</span><span>FUEL</span></h1>
-  <div id="track" role="progressbar" aria-label="Loading"><div id="fill"></div></div>
-  <div id="note">LOADING...</div>
+  <button id="play"><div id="fill"></div><span>PLAY</span></button>
+  <div id="note" role="status">LOADING...</div>
 </div>
+<div id="turn"><i></i>TURN YOUR PHONE SIDEWAYS</div>
+<script src="warm.js"></script>
 <script src="hands/hands.js"></script>
 <script src="Build/{{{ LOADER_FILENAME }}}"></script>
 <script>
   const cover = document.getElementById("cover"), fill = document.getElementById("fill"), note = document.getElementById("note");
-  const canvas = document.getElementById("unity-canvas");
+  const canvas = document.getElementById("unity-canvas"), play = document.getElementById("play");
+  let pressed = false;
+  // On a phone the browser's bars take a third of the picture. Phones that do not allow this simply go on without it.
+  const wide = () => {
+    if (!matchMedia("(pointer: coarse)").matches || !document.documentElement.requestFullscreen) return;
+    document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape")).catch(() => {});
+  };
+  canvas.addEventListener("pointerup", () => { if (!document.fullscreenElement) wide(); }, { once: true });
+  const enter = () => { window.game.SendMessage("Game Modes", "ShowLevels"); };
+  play.addEventListener("click", () => { wide(); pressed = true; play.classList.add("on"); note.textContent = "OPENING THE LEVELS..."; });
   const fail = (text) => { cover.classList.remove("gone"); note.textContent = text; };
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   addEventListener("keydown", (e) => { if (["Space", "Tab", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault(); });
@@ -56,8 +77,8 @@
     showBanner: (text, type) => { if (type === "error") fail(text); else console.warn(text); },
   };
   if (!document.createElement("canvas").getContext("webgl2")) fail("This browser cannot show 3D games. Please try a recent Chrome, Edge, Firefox or Safari.");
-  else createUnityInstance(canvas, config, (p) => { fill.style.width = Math.max(4, p * 100) + "%"; if (p >= .9) note.textContent = "GETTING THE BIRDS READY..."; })
-    .then((game) => { window.game = game; cover.classList.add("gone"); canvas.focus(); })
+  else createUnityInstance(canvas, config, (p) => { fill.style.width = Math.max(4, p * 100) + "%"; if (p >= .9 && !pressed) note.textContent = "GETTING THE BIRDS READY..."; })
+    .then((game) => { window.game = game; warm.done(); if (pressed) enter(); cover.classList.add("gone"); canvas.focus(); })
     .catch((error) => fail("The game could not start: " + error));
 </script>
 </body>

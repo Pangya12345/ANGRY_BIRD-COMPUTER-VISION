@@ -17,6 +17,8 @@ public class GameHUD : MonoBehaviour
     [Tooltip("Crosshair on the fort, and the ring around it that lights up when the pull is strong enough.")]
     public RectTransform reticle;
     public Graphic reticleRing, reticleCross;
+    [Tooltip("Below the crosshair: what to do next once the target is locked.")]
+    public Text lockText;
 
     public int BirdsLeft => GameModes.Instance.slingshot.BirdsLeft;
     public bool StageClear => targets > 0 && down >= targets;
@@ -29,7 +31,7 @@ public class GameHUD : MonoBehaviour
     [Tooltip("Letters of the pop-up words.")]
     public Font font;
     int score, targets, down;
-    float shownPull, shownScore, lastSmallPop = -9f, bannerAge, bannerLife;
+    float shownPull, shownScore, lastSmallPop = -9f, bannerAge, bannerLife, sinceLock = 9f;
 
     void Awake()
     {
@@ -37,6 +39,10 @@ public class GameHUD : MonoBehaviour
         bannerText.gameObject.SetActive(false);
         tapText.gameObject.SetActive(false);
         RefreshLabels();
+        if (!Application.isMobilePlatform) return;
+        GetComponent<CanvasScaler>().referenceResolution = new Vector2(1600, 900); // everything a fifth larger on a small screen
+        hintText.text = "TAP the target to lock it. DRAG DOWN for power. LET GO to fire!";
+        GameModes.Instance.menuHint.text = "Tap a level";
     }
 
     public void RegisterTarget() { targets++; RefreshLabels(); }
@@ -84,23 +90,36 @@ public class GameHUD : MonoBehaviour
         gauge.SetValue(pull, holding);
         powerText.text = Mathf.RoundToInt(pull * 100) + "%";
         powerText.color = Color.Lerp(Color.white, new Color(1f, 0.75f, 0.2f), pull);
-        inputText.text = webcam ? "HANDS" : "MOUSE";
+        inputText.text = webcam ? "HANDS" : Application.isMobilePlatform ? "TOUCH" : "MOUSE";
         inputText.color = webcam ? new Color(0.45f, 1f, 0.6f) : new Color(1f, 0.9f, 0.6f);
     }
 
-    /// <summary>Puts the crosshair on a point of the fort. It turns gold once the pull is strong enough to get there.</summary>
-    public void SetAim(Vector3 world, bool visible, bool reaches)
+    static readonly Color Free = Color.white, Locked = new Color(0.25f, 1f, 0.45f);
+
+    /// <summary>The crosshair snaps shut around the target.</summary>
+    public void TargetLocked() => sinceLock = 0f;
+
+    /// <summary>Puts the crosshair on a point of the fort: white while aiming, green once the target is locked, beating when the pull is strong enough to get there.</summary>
+    public void SetAim(Vector3 world, bool visible, bool locked, bool reaches, bool webcam)
     {
         Camera cam = Camera.main;
         visible &= cam;
         if (reticle.gameObject.activeSelf != visible) reticle.gameObject.SetActive(visible);
         if (!visible) return;
+        sinceLock += Time.unscaledDeltaTime;
         Vector3 at = cam.WorldToScreenPoint(world);
         reticle.position = new Vector3(at.x, at.y, 0);
-        float size = Mathf.Lerp(1.25f, 0.85f, shownPull);
-        reticle.localScale = Vector3.one * (reaches ? size * (1 + 0.05f * Mathf.Sin(Time.unscaledTime * 12f)) : size);
-        reticleRing.transform.localRotation = Quaternion.Euler(0, 0, Time.unscaledTime * 25f + shownPull * 120f);
-        reticleRing.color = reticleCross.color = Color.Lerp(reticleRing.color, reaches ? new Color(1f, 0.85f, 0.25f) : Color.white, 0.25f);
+        float size = locked ? Mathf.Lerp(1f, 0.85f, shownPull) + 0.75f * Mathf.Exp(-14f * sinceLock) * Mathf.Cos(sinceLock * 24f) : 1.25f;
+        if (locked && reaches) size *= 1 + 0.05f * Mathf.Sin(Time.unscaledTime * 12f);
+        reticle.localScale = Vector3.one * Mathf.Lerp(reticle.localScale.x, size, 1 - Mathf.Exp(-30f * Time.unscaledDeltaTime));
+        reticleRing.transform.localRotation = Quaternion.Euler(0, 0, locked ? 45f : Time.unscaledTime * 25f); // stops turning
+        Color color = locked ? Color.Lerp(Locked, Color.white, Mathf.Exp(-9f * sinceLock)) : Free;
+        reticleRing.color = reticleCross.color = Color.Lerp(reticleRing.color, color, 1 - Mathf.Exp(-25f * Time.unscaledDeltaTime));
+        lockText.enabled = locked;
+        if (!locked) return;
+        lockText.text = !reaches ? "PULL BACK" : webcam ? "FIST TO FIRE!" : Application.isMobilePlatform ? "LET GO!" : "CLICK TO FIRE!";
+        lockText.color = reaches ? Locked : Color.white;
+        lockText.transform.localScale = Vector3.one / Mathf.Max(0.5f, reticle.localScale.x); // keeps its own size
     }
 
     /// <summary>In-flight reminder of the bird's unused power; null hides it.</summary>
@@ -108,7 +127,7 @@ public class GameHUD : MonoBehaviour
     {
         if (tapText.gameObject.activeSelf != bird) tapText.gameObject.SetActive(bird);
         if (!bird) return;
-        tapText.text = $"PINCH / CLICK:  {bird.powerName}!";
+        tapText.text = $"FIST / CLICK:  {bird.powerName}!";
         tapText.color = Color.Lerp(bird.color, Color.white, 0.4f);
         tapText.transform.localScale = Vector3.one * (1 + 0.06f * Mathf.Sin(Time.unscaledTime * 16f));
     }

@@ -1,20 +1,20 @@
-// Turns the player's bare hands into the slingshot, inside the web page. Same rules as tracker/tracker.py:
-//   aim    point with the tip of the index finger
-//   grab   pinch, or close the hand
-//   power  how far the elbow and the arm are pulled back since the grab, and how far the hand has moved away from the screen
-//   fire   open the hand
-// The line of movement is red until the player is in the right position to shoot, then green.
-// With two hands one points while the other pulls. With one hand the aim stays where it was at the grab.
+// Turns the player's bare hand into the slingshot, inside the web page. Same rules as tracker/tracker.py:
+//   aim    move the open hand; the palm is the pointer
+//   lock   make a fist: the target stays where it is
+//   power  open the hand and pull it back: the further from the screen, the harder the shot
+//   fire   make a fist again (with next to no power this only unlocks the target)
+// The line of movement is red until the pull is strong enough to reach the target, then green.
 // The camera picture is only looked at here, in the player's own browser.
 "use strict";
 (() => {
-  const THUMB = 4, INDEX = 8, MIDDLE = 12, INDEX_KNUCKLE = 5, MIDDLE_KNUCKLE = 9, PINKY_KNUCKLE = 17;
-  const SHOULDER = [11, 12], ELBOW = [13, 14], WRIST = [15, 16];
-  const GRIP_CLOSE = 0.38, GRIP_OPEN = 0.58, GRIP_WIDE = 0.85; // see grip(); wide open needs no second look
-  const LOST_GRACE = 0.4, HELD_GRACE = 0.9; // seconds a hand may be missing; longer in the middle of a draw
-  const STYLE_DELAY = 0.5;  // seconds another way of playing must be visible before switching to it
+  const KNUCKLES = [5, 9, 13, 17], TIPS = [8, 12, 16, 20], MIDDLE_KNUCKLE = 9;
+  const FIST = 1.28, OPEN = 1.5; // see openness(); in between, the hand keeps its last state
+  const LOST_GRACE = 0.4, LOCKED_GRACE = 1.2; // seconds the hand may be missing; longer once the target is locked
   const READY_PULL = 0.62;  // the gold mark on the game's power gauge: from here on the bird reaches the target
-  const FULL_DRAW = 0.45;   // metres the hand moves away from the screen for full power
+  const PHONE = !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  const FULL_PULL = PHONE ? 0.22 : 0.34; // metres from where the target was locked, away from the screen, for full power; a phone is held closer
+  const MIN_PULL = 0.15;    // less than this is not a shot: the second fist then unlocks the target
+  const BEFORE_FIST = 0.22; // seconds closing the hand takes, which also moves it: look back that far
   const AHEAD = 0.045;      // seconds the aim runs ahead, to make up for the time a picture takes
   const TRAIL = 0.9;        // seconds the line of movement stays visible
   const VIEW_WIDTH = 448;
@@ -38,13 +38,12 @@
     }
   }
 
-  /** Open or closed hand, with hysteresis. A change must last two pictures, which rejects single-picture glitches. */
+  /** Open hand or fist, with hysteresis. A change must last two pictures, which rejects single-picture glitches. */
   class Grip {
     constructor() { this.closed = false; this.pending = 0; }
-    update(ratio) {
-      const change = this.closed ? ratio > GRIP_OPEN : ratio < GRIP_CLOSE;
-      this.pending = change ? this.pending + 1 : 0;
-      if (this.pending >= 2 || change && this.closed && ratio > GRIP_WIDE) { this.closed = !this.closed; this.pending = 0; }
+    update(open) {
+      this.pending = (this.closed ? open > OPEN : open < FIST) ? this.pending + 1 : 0;
+      if (this.pending >= 2) { this.closed = !this.closed; this.pending = 0; }
       return this.closed;
     }
   }
@@ -52,7 +51,7 @@
   /** Palm length in picture heights; the wider of two spans, so a hand pointing at the camera does not shrink. */
   const palmSize = (hand, aspect) => {
     const p = (i) => flat(hand[i], aspect);
-    return Math.max(gap(p(0), p(MIDDLE_KNUCKLE)), gap(p(INDEX_KNUCKLE), p(PINKY_KNUCKLE)) * 1.25, 0.02);
+    return Math.max(gap(p(0), p(MIDDLE_KNUCKLE)), gap(p(KNUCKLES[0]), p(KNUCKLES[3])) * 1.25, 0.02);
   };
 
   /** How large the hand appears for its real size: falls as it moves away from the camera, however it is turned. */
@@ -68,243 +67,156 @@
   /** Metres from the camera, for the usual webcam lens. */
   const distance = (near) => 0.9 / near;
 
-  /** How open the hand is: the smaller of the pinch gap and the stretch of the index and middle fingers. A pointing hand
-      rests its thumb on the curled middle finger, which is neither a pinch nor a fist. */
-  const grip = (world) => {
-    const palm = Math.max(gap(world[0], world[MIDDLE_KNUCKLE]), 1e-4);
-    const stretch = (tip, knuckle) => gap(world[0], world[tip]) / Math.max(gap(world[0], world[knuckle]), 1e-4);
-    const index = stretch(INDEX, INDEX_KNUCKLE), middle = stretch(MIDDLE, MIDDLE_KNUCKLE);
-    const pinch = gap(world[THUMB], world[INDEX]);
-    if (index > 1.5) return pinch / palm;
-    return Math.min(Math.min(pinch, gap(world[THUMB], world[MIDDLE])) / palm, 0.2 + Math.max(0, (index + middle) / 2 - 1.05) * 1.15);
+  /** How far the two straightest fingers reach, in palm lengths: about 1.9 for an open hand, 1 for a fist. */
+  const openness = (world) => {
+    const reach = KNUCKLES.map((k, i) => gap(world[0], world[TIPS[i]]) / Math.max(gap(world[0], world[k]), 1e-4)).sort((a, b) => b - a);
+    return (reach[0] + reach[1]) / 2;
   };
+
+  /** The middle of the palm: hardly moves when the fingers do. */
+  const palmOf = (hand) => [0, 1].map((i) => (hand[0][i] + hand[KNUCKLES[0]][i] + hand[KNUCKLES[1]][i] + hand[KNUCKLES[3]][i]) / 4);
 
   class Sling {
     constructor() {
-      this.style = null;    // "hands" or "solo"
-      this.wanted = null;
-      this.wantedSince = 0;
-      this.centers = {};    // per style: the fingertip position that means "aim at the middle of the fort"
-      this.reach = null;    // how far the fingertip travels from the centre to the edge of the aiming area
-      this.fingertip = null;
+      this.middle = null;   // the palm position that means "aim at the middle of the fort"
+      this.reach = null;    // how far the palm travels from there to the edge of the aiming area
       this.lastSeen = -99;
       this.steadySince = null;
-      this.full = 1;        // how much of the expected elbow travel this player uses for a full draw; learned
       this.aimX = new OneEuro(1.5, 3.5);
       this.aimY = new OneEuro(1.5, 3.5);
-      this.pull = new OneEuro(2, 2.5);
+      this.far = new OneEuro(2, 6);
       this.out = { aim_x: 0, aim_y: 0, pull_strength: 0, is_pinched: false, tracked: false, style: "", ready: false, hint: "" };
       this.forget();
     }
 
     forget() {
       this.grip = new Grip();
-      this.anchor = null;    // what the grab looked like: power and the one-handed aim are measured from there
-      this.lastHands = null; // [pointing wrist, pulling wrist] in the previous picture
-      this.recent = [];      // recent [time, aim x, aim y], to undo the jerk of grabbing
-      this.arm = null;       // [shoulder, elbow, wrist] of the pulling arm in the picture
-      this.puller = null;    // where the pulling hand is in the picture
-      this.palm = 0.1;
-      this.near = 1;         // how large the pulling hand appears, see closeness()
-      this.aimX.reset(); this.aimY.reset(); this.pull.reset();
+      this.palm = null;      // where the palm is in the picture
+      this.lastWrist = null;
+      this.recent = [];      // recent [time, aim x, aim y, metres from the screen, power]
+      this.unlock();
+      this.aimX.reset(); this.aimY.reset(); this.far.reset();
     }
 
-    /** hands: { image, world }; body: { image, world, seen } or null. All of it mirrored, x and y from 0 to 1. */
-    update(hands, body, aspect, now, dt) {
-      const count = hands.image.length;
-      this.chooseStyle(count === 0 ? null : count === 1 ? "solo" : "hands", now);
-      this.arm = null;
-      const was = this.grip.closed;
-      const seen = this.style === "hands" ? this.twoHands(hands, body, aspect, now, dt) : this.style === "solo" ? this.oneHand(hands, body, aspect, now, dt) : false;
-      if (was && !this.grip.closed) this.learn();
-      if (!this.grip.closed) this.anchor = null;
-      if (seen) {
+    /** Back to aiming. The game asks for this too, when a fist was meant for something else. */
+    unlock() {
+      this.locked = false;
+      this.opened = false;   // has the hand been open since the lock?
+      this.from = null;      // metres from the screen when the target was locked, for the open hand
+      this.lockedAt = null;  // where the palm was in the picture
+    }
+
+    /** hands: { image, world }, mirrored, x and y from 0 to 1. */
+    update(hands, aspect, now, dt) {
+      const o = this.out, i = this.pick(hands.image, aspect);
+      if (i >= 0) {
+        this.follow(hands.image[i], hands.world[i], aspect, now, dt);
         this.lastSeen = now;
         if (this.steadySince === null) this.steadySince = now;
-        if (!this.centers[this.style] && now - this.steadySince > 1) this.recenter();
-      } else this.steadySince = null;
-      const tracked = now - this.lastSeen < (this.grip.closed ? HELD_GRACE : LOST_GRACE);
-      if (!tracked) this.forget(); // the game treats this as "cancel", so losing a hand never fires the bird
-      this.out.is_pinched = this.grip.closed;
-      this.out.tracked = tracked;
-      this.out.style = this.style || "";
-      this.judge(hands);
-      return this.out;
+        if (!this.middle && !this.locked && now - this.steadySince > 1) this.recenter();
+      }
+      o.tracked = now - this.lastSeen < (this.locked ? LOCKED_GRACE : LOST_GRACE);
+      if (!o.tracked) { this.forget(); this.steadySince = null; } // the game treats this as "cancel", so losing the hand never fires the bird
+      o.is_pinched = this.locked;
+      o.style = o.tracked ? "palm" : "";
+      this.judge();
+      return o;
     }
+
+    /** The hand from the previous picture; at first the one held highest. */
+    pick(image, aspect) {
+      let best = -1, least = Infinity;
+      image.forEach((h, i) => { const d = this.lastWrist ? gap(flat(h[0], aspect), this.lastWrist) : h[0][1]; if (d < least) { least = d; best = i; } });
+      return best;
+    }
+
+    follow(hand, world, aspect, now, dt) {
+      const o = this.out, open = openness(world), was = this.grip.closed, closed = this.grip.update(open);
+      const metres = this.far.next(distance(closeness(hand, world, aspect)), dt);
+      this.lastWrist = flat(hand[0], aspect);
+      this.palm = palmOf(hand);
+      const before = this.recent.filter((r) => r[0] <= now - BEFORE_FIST).pop() || this.recent[0];
+
+      if (closed && !was) {
+        if (!this.locked) { // first fist: the target stays where the open hand last pointed
+          this.locked = true;
+          this.opened = false;
+          this.lockedAt = this.palm;
+          this.from = before ? before[3] : metres;
+          if (before) { o.aim_x = before[1]; o.aim_y = before[2]; }
+          o.pull_strength = 0;
+        } else { // second fist: the packet that fires carries the power from before the hand closed
+          o.pull_strength = before ? before[4] : 0;
+          if (o.pull_strength < MIN_PULL) o.pull_strength = 0;
+          this.unlock();
+        }
+        this.recent = [];
+        return;
+      }
+      if (this.locked) {
+        if (!closed) {
+          if (!this.opened) { this.opened = true; this.recent = []; }
+          if (open > OPEN) o.pull_strength = this.power(metres - this.from); // half closed: about to fire, so leave the power alone
+        } else o.pull_strength = 0; // the pull starts when the hand opens
+      } else if (!closed) {
+        this.setAim(this.palm, palmSize(hand, aspect), aspect, dt);
+        o.pull_strength = 0;
+      }
+      this.recent.push([now, o.aim_x, o.aim_y, metres, o.pull_strength]);
+      if (this.recent.length > 40) this.recent.shift();
+    }
+
+    power(metres) { return clamp((metres / FULL_PULL - 0.05) / 0.95, 0, 1); }
 
     /** Is this the right position to shoot? Says so, or names the next step. */
-    judge({ image, world }) {
-      const o = this.out, pulled = o.pull_strength;
-      o.ready = o.is_pinched && pulled >= (o.ready ? READY_PULL - 0.03 : READY_PULL); // no flicker at the edge
-      if (!o.tracked) { o.ready = false; o.hint = ""; return; }
-      if (o.is_pinched) { o.hint = o.ready ? "READY! OPEN YOUR HAND" : "PULL YOUR ELBOW BACK"; return; }
-      const pointing = image.some((h, i) => gap(world[i][0], world[i][INDEX]) > 1.45 * gap(world[i][0], world[i][INDEX_KNUCKLE])); // a straight finger
-      const inside = this.fingertip && this.reach && this.center().every((c, i) => Math.abs(this.fingertip[i] - c) < this.reach[i] * 1.3);
-      o.hint = !pointing ? "POINT WITH ONE FINGER" : !inside ? "POINT INSIDE THE FRAME" : this.style === "hands" ? "GRAB WITH THE OTHER HAND" : "CLOSE YOUR HAND TO GRAB";
+    judge() {
+      const o = this.out;
+      o.ready = o.tracked && this.locked && o.pull_strength >= (o.ready ? READY_PULL - 0.03 : READY_PULL); // no flicker at the edge
+      const inside = this.palm && this.reach && this.center().every((c, i) => Math.abs(this.palm[i] - c) < this.reach[i] * 1.3);
+      o.hint = !o.tracked ? "" : this.locked
+        ? this.grip.closed ? "LOCKED! OPEN YOUR HAND" : o.ready ? "READY! FIST TO FIRE" : "PULL YOUR HAND BACK"
+        : this.grip.closed ? "OPEN YOUR HAND TO AIM" : inside ? "MAKE A FIST TO LOCK" : "MOVE INTO THE FRAME";
     }
 
-    chooseStyle(wanted, now) {
-      if (!wanted || this.grip.closed) { this.wanted = null; return; } // never change in the middle of a draw
-      if (wanted !== this.wanted) { this.wanted = wanted; this.wantedSince = now; }
-      if (wanted !== this.style && (!this.style || now - this.wantedSince > STYLE_DELAY)) {
-        this.style = wanted;
-        this.reach = null;
-        this.steadySince = null;
-        this.forget();
-      }
-    }
-
-    /** The whole aiming area must lie inside the picture, whatever the player chose as the centre. */
+    /** The whole aiming area must lie inside the picture, whatever the player chose as the middle. */
     center() {
-      const c = this.centers[this.style] || [0.5, 0.47];
+      const c = this.middle || [0.5, 0.5];
       return [0, 1].map((i) => clamp(c[i], this.reach[i] + 0.03, 0.97 - this.reach[i]));
     }
 
-    setAim(tip, palm, aspect, dt) {
-      const height = clamp(palm * 1.5, 0.14, 0.28), wanted = [height / aspect * 1.25, height];
-      this.fingertip = [tip[0], tip[1]];
+    setAim(at, palm, aspect, dt) {
+      const height = clamp(palm * 1.3, 0.14, 0.28), wanted = [height / aspect * 1.25, height];
       this.reach = this.reach ? this.reach.map((r, i) => r + 0.05 * (wanted[i] - r)) : wanted;
       const c = this.center();
-      this.out.aim_x = this.follow(this.aimX, (tip[0] - c[0]) / this.reach[0], dt);
-      this.out.aim_y = this.follow(this.aimY, -(tip[1] - c[1]) / this.reach[1], dt);
+      this.out.aim_x = this.lead(this.aimX, (at[0] - c[0]) / this.reach[0], dt);
+      this.out.aim_y = this.lead(this.aimY, -(at[1] - c[1]) / this.reach[1], dt);
     }
 
-    follow(filter, value, dt) {
+    lead(filter, value, dt) {
       const x = filter.next(value, dt), speed = Math.abs(filter.dx);
       return clamp(x + (speed > 0.5 ? filter.dx * AHEAD * Math.min(1, speed - 0.5) : 0), -1, 1);
     }
 
-    // ---------------------------------------------------------------- power
-
-    /** What the elbow shows: how far it is behind the shoulder (in upper arms) and how sharply it is bent (degrees). */
-    readArm(wrist, palm, body, aspect) {
-      if (!body) return null;
-      let side = -1, best = Math.max(palm * 1.6, 0.16);
-      if (this.anchor && this.anchor.arm) side = this.anchor.arm.side; // never swap arms in the middle of a draw
-      else for (const s of [0, 1]) {
-        const d = gap(flat(body.image[WRIST[s]], aspect), wrist);
-        if (d < best) { best = d; side = s; }
-      }
-      if (side < 0) return null;
-      const [s, e, w] = [SHOULDER, ELBOW, WRIST].map((pair) => pair[side]), at = body.image[e];
-      if (body.seen[s] < 0.5 || body.seen[e] < 0.5 || at[0] < -0.02 || at[0] > 1.02 || at[1] > 1.02) return null;
-      const S = body.world[s], E = body.world[e], W = body.world[w], upper = Math.max(gap(S, E), 0.05), fore = Math.max(gap(E, W), 0.05);
-      const cos = ((S[0] - E[0]) * (W[0] - E[0]) + (S[1] - E[1]) * (W[1] - E[1]) + (S[2] - E[2]) * (W[2] - E[2])) / (upper * fore);
-      this.arm = [body.image[s], at, body.image[w]];
-      return { side, back: (E[2] - S[2]) / upper, bend: Math.acos(clamp(cos, -1, 1)) * 180 / Math.PI };
-    }
-
-    /** Power since the grab, 0 to 1 and a little beyond: the elbow going back and the hand leaving the screen add up.
-        "other" counts while no elbow is in the picture: hands moving apart, or the hand moving down. */
-    draw(arm, near, other, dt) {
-      const a = this.anchor, away = Math.max(0, (distance(near) - distance(a.near)) / FULL_DRAW);
-      if (arm && !a.arm) { a.arm = arm; a.lead = a.power; a.elbow = this.arm[1].slice(0, 2); } // also when it comes into view later: go on from here
-      if (arm) {
-        // Whoever starts with a bent elbow has less way to go.
-        const back = (arm.back - a.arm.back) / clamp(0.75 - a.arm.back, 0.6, 1.5), bend = (a.arm.bend - arm.bend) / clamp(a.arm.bend - 40, 45, 110);
-        const elbow = Math.max(back, bend, 0);
-        a.power = a.lead + (Math.max(elbow, away) + 0.2 * Math.min(elbow, away)) / this.full;
-      } else if (!a.arm) a.power = Math.max(away, other);
-      a.peak = Math.max(a.peak, a.power);
-      this.out.pull_strength = clamp(this.pull.next(clamp((a.power - 0.05) / 0.95, -0.1, 1.2), dt), 0, 1);
-    }
-
-    /** Fits 100% to this player: near their usual full draw, within reason. */
-    learn() {
-      const a = this.anchor;
-      if (!a || !a.arm || a.lead > 0.1 || a.peak < 0.45) return;
-      this.full = clamp(this.full + 0.3 * (this.full * a.peak * 0.95 - this.full), 0.6, 1.15);
-    }
-
-    grabbed(more) {
-      this.anchor = Object.assign({ arm: null, power: 0, lead: 0, peak: 0, elbow: null }, more);
-      this.pull.reset();
-    }
-
-    // ---------------------------------------------------------------- the two ways to play
-
-    twoHands({ image, world }, body, aspect, now, dt) {
-      const wrists = image.map((h) => flat(h[0], aspect)), open = world.map(grip);
-      let front = -1, back = -1;
-      if (image.length > 1) {
-        front = open[0] >= open[1] ? 0 : 1;
-        if (this.lastHands) { // follow each hand from picture to picture
-          const straight = gap(wrists[0], this.lastHands[0]) + gap(wrists[1], this.lastHands[1]);
-          const crossed = gap(wrists[1], this.lastHands[0]) + gap(wrists[0], this.lastHands[1]);
-          front = straight <= crossed ? 0 : 1;
-          if (!this.grip.closed && open[front] < GRIP_CLOSE && open[1 - front] > GRIP_OPEN) front = 1 - front; // the other hand is the one that grabs
-        }
-        back = 1 - front;
-      } else if (image.length === 1 && this.grip.closed && this.lastHands) { // one hand is hidden for a moment: go on with the other
-        if (gap(wrists[0], this.lastHands[0]) <= gap(wrists[0], this.lastHands[1])) front = 0; else back = 0;
-      } else return false;
-
-      this.lastHands = [front < 0 ? this.lastHands[0] : wrists[front], back < 0 ? this.lastHands[1] : wrists[back]];
-      this.palm = image.reduce((sum, h) => sum + palmSize(h, aspect), 0) / image.length;
-      if (front >= 0) this.setAim(image[front][INDEX], this.palm, aspect, dt);
-      const before = this.grip.closed;
-      if (back >= 0) {
-        this.grip.update(open[back]);
-        this.puller = image[back][MIDDLE_KNUCKLE].slice(0, 2);
-        this.near = closeness(image[back], world[back], aspect);
-      }
-      const arm = this.readArm(this.lastHands[1], this.palm, body, aspect), apart = gap(this.lastHands[0], this.lastHands[1]) / this.palm;
-      if (this.grip.closed) {
-        if (!before || !this.anchor) this.grabbed({ apart: Math.min(apart, 3), near: this.near });
-        this.draw(arm, this.near, (apart - this.anchor.apart) / 5, dt);
-      } else if (!before) this.out.pull_strength = 0; // the packet that fires still carries the power
-      return front >= 0 && back >= 0 || this.grip.closed && this.arm !== null;
-    }
-
-    oneHand({ image, world }, body, aspect, now, dt) {
-      if (!image.length) return false;
-      let i = 0;
-      if (this.lastHands && image.length > 1)
-        i = gap(flat(image[0][0], aspect), this.lastHands[0]) <= gap(flat(image[1][0], aspect), this.lastHands[0]) ? 0 : 1;
-      const hand = image[i], knuckle = hand[MIDDLE_KNUCKLE].slice(0, 2), wrist = flat(hand[0], aspect);
-      this.lastHands = [wrist, wrist];
-      this.puller = knuckle;
-      const palm = this.palm = palmSize(hand, aspect), near = closeness(hand, world[i], aspect), before = this.grip.closed;
-      const arm = this.readArm(wrist, palm, body, aspect);
-      if (this.grip.update(grip(world[i]))) {
-        if (!before || !this.anchor) {
-          // Closing the fingers drags the fingertip down, so take the aim from just before.
-          const steady = this.recent.filter((t) => t[0] <= now - 0.18).pop();
-          this.grabbed({ at: knuckle, aim: steady ? [steady[1], steady[2]] : [this.out.aim_x, this.out.aim_y], palm, near });
-        }
-        const a = this.anchor;
-        this.fingertip = [hand[INDEX][0], hand[INDEX][1]];
-        this.out.aim_x = clamp(this.aimX.next(a.aim[0] - (knuckle[0] - a.at[0]) * aspect / a.palm * 0.25, dt), -1, 1); // like a real sling
-        this.out.aim_y = clamp(this.aimY.next(a.aim[1], dt), -1, 1);
-        this.draw(arm, near, (knuckle[1] - a.at[1]) / a.palm / 2, dt);
-        return true;
-      }
-      if (before) return true; // the packet that fires keeps the aim and the power of the draw
-      this.setAim(hand[INDEX], palm, aspect, dt);
-      this.recent.push([now, this.out.aim_x, this.out.aim_y]);
-      if (this.recent.length > 40) this.recent.shift();
-      this.out.pull_strength = 0;
-      return true;
-    }
-
-    recenter() { if (this.fingertip && this.style) this.centers[this.style] = this.fingertip.slice(); }
+    recenter() { if (this.palm) this.middle = this.palm.slice(); }
   }
 
   // ------------------------------------------------------------------ camera and models
 
   const folder = new URL("./", document.currentScript.src).href;
   const video = document.createElement("video");
-  video.muted = video.playsInline = true;
-  const shot = document.createElement("canvas"), ink = shot.getContext("2d");
+  video.muted = video.playsInline = video.autoplay = true;
+  video.setAttribute("playsinline", ""); // Safari on a phone only plays what is part of the page
+  Object.assign(video.style, { position: "fixed", width: "2px", height: "2px", opacity: "0.01", pointerEvents: "none", left: "0", top: "0", zIndex: "-1" });
+  if (document.body) document.body.appendChild(video);
+  const shot = document.createElement("canvas"), ink = shot.getContext("2d", { willReadFrequently: true }); // kept in ordinary memory: going through the graphics chip made the whole game wait
 
-  // Each runs in a worker of its own. Where the processor has room, two take turns with the hands, which doubles the rate.
-  // An elbow moves more slowly than a finger: 22 looks a second are plenty.
-  const eyes = { hands: { every: 0 }, again: { every: 0 }, body: { every: 0.045 } };
-  const roomy = (navigator.hardwareConcurrency || 4) >= 8;
+  // Runs in a worker. Where the processor has room, two take turns with the pictures, which doubles the rate.
+  const eyes = { hands: {}, again: {} };
+  const roomy = !PHONE && (navigator.hardwareConcurrency || 4) >= 8; // a phone would only get hot
   let broken = false, running = false, turn = 0, opening = false, stream = null, camera = 0, tried = false;
   let sling = new Sling(), inbox = [], fps = 0, last = 0, lastCheck = 0, light = 0.5, stamp = 1, retryAt = 0;
-  let picture = false, fresh = false, shown = -1, handed = -1, body = null, bodyAt = 0;
-  let hands = { image: [], world: [] }, handsAt = 0, earlier = null, trails = { tip: [], pull: [] };
+  let picture = false, fresh = false, shown = -1, handed = -1, view = null;
+  let hands = { image: [], world: [] }, handsAt = 0, trail = [];
 
   const push = (packet) => { inbox.push(JSON.stringify(packet)); if (inbox.length > 120) inbox.shift(); };
   const tell = (status) => push({ tracked: false, status });
@@ -314,36 +226,43 @@
     if (eye.worker) return;
     eye.ready = eye.busy = false;
     eye.seen = -1;
-    eye.next = 0;
     const lost = () => { // the files did not load, or this browser cannot run them
       if (eye.worker) eye.worker.terminate();
       eye.worker = null;
       eye.ready = eye.busy = false;
-      if (kind === "hands") broken = true; // the mouse still works; without the body model the hands alone set the power
+      if (kind === "hands") broken = true; // the mouse still works
     };
     eye.worker = new Worker(folder + "worker.js");
     eye.worker.onmessage = ({ data }) => {
-      if (data.ready) { eye.ready = true; if (kind === "hands") wake("body"); else if (kind === "body" && roomy) wake("again"); return; }
+      if (data.ready) { eye.ready = true; if (kind === "hands" && roomy) wake("again"); return; }
       if (data.failed) { lost(); return; }
       eye.busy = false;
       eye.cost = data.cost;
-      if (!running || !stream) return;
-      if (kind !== "body") digest(data);
-      else { body = data.image.length ? { image: data.image[0], world: data.world[0], seen: data.seen[0] } : null; bodyAt = data.taken; }
+      if (running && stream) digest(data);
     };
     eye.worker.onerror = lost;
-    eye.worker.postMessage({ load: kind === "body" ? "body" : "hands" });
+    eye.worker.postMessage({ load: true });
   }
+
+  /** Nobody touches the screen while playing with the hand, and a phone would switch it off. */
+  let awake = null;
+  async function stayAwake() {
+    try { if (running && navigator.wakeLock && document.visibilityState === "visible") awake = await navigator.wakeLock.request("screen"); } catch (error) { /* the battery is low */ }
+  }
+  if (document.addEventListener) document.addEventListener("visibilitychange", () => {
+    if (!running || document.visibilityState !== "visible") return;
+    stayAwake();
+    if (video.srcObject && video.paused) video.play().catch(() => {}); // phones stop the camera when another app comes to the front
+  });
 
   /** Gives the newest camera picture to a worker that has nothing to do. */
   function look(eye, now) {
-    if (!eye.ready || eye.busy || now < eye.next || video.currentTime === eye.seen) return false;
+    if (!eye.ready || eye.busy || video.currentTime === eye.seen) return false;
     eye.busy = true;
     eye.seen = video.currentTime;
-    eye.next = now + eye.every;
     const send = (frame) => {
       if (!eye.worker) { frame.close(); return; }
-      eye.worker.postMessage({ frame, taken: now, stamp: (stamp = Math.max(stamp + 1, Math.round(now * 1000))) }, [frame]);
+      eye.worker.postMessage({ frame, view: VIEW_WIDTH, taken: now, stamp: (stamp = Math.max(stamp + 1, Math.round(now * 1000))) }, [frame]);
     };
     const skip = () => { eye.busy = false; };
     try { // a video frame can be read without the graphics card; other browsers get a small copy
@@ -360,7 +279,8 @@
     try {
       const wish = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } };
       const cameras = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput" && d.deviceId);
-      if (cameras.length) wish.deviceId = { ideal: cameras[camera % cameras.length].deviceId };
+      if (camera && cameras.length) wish.deviceId = { ideal: cameras[camera % cameras.length].deviceId };
+      else wish.facingMode = { ideal: "user" }; // a phone: the one that looks at the player
       const got = await navigator.mediaDevices.getUserMedia({ video: wish, audio: false });
       if (mine !== turn || !running) { got.getTracks().forEach((t) => t.stop()); return; }
       stream = got;
@@ -378,9 +298,9 @@
     stream = null;
     video.srcObject = null;
     picture = false;
-    body = earlier = null;
+    view = null;
     hands = { image: [], world: [] };
-    trails = { tip: [], pull: [] };
+    trail = [];
   }
 
   /** After a refusal only a fresh permission helps, so ask again only if the browser would not nag. */
@@ -408,8 +328,8 @@
     }
     if (!stream || video.readyState < 2) return;
     if (video.currentTime !== handed && (look(eyes.hands, now) || look(eyes.again, now))) handed = video.currentTime;
-    look(eyes.body, now);
-    if (video.currentTime !== shown) { shown = video.currentTime; draw(now); } // every camera picture, however long the tracking takes
+    if (view) { draw(now); view = null; }
+    else if (now - handsAt > 0.5 && video.currentTime !== shown) { shown = video.currentTime; draw(now); } // the tracking is still starting
   }
 
   function digest(data) {
@@ -418,83 +338,66 @@
     last = data.taken;
     fps += 0.1 * (1 / dt - fps);
     light = data.level;
-    earlier = { hands, at: handsAt };
+    view = data.view;
     hands = { image: data.image, world: data.world };
     handsAt = data.taken;
-    const out = sling.update(hands, body && data.taken - bodyAt < 0.35 ? body : null, data.aspect, data.taken, dt);
+    const out = sling.update(hands, data.aspect, data.taken, dt);
     push(Object.assign({}, out, { status: light < 0.025 ? "dark" : "ok", fps: Math.round(fps) }));
-    const mark = (trail, p) => { if (out.tracked && p) trail.push([data.taken, p[0], p[1]]); };
-    if (sling.style !== "solo" || !out.is_pinched) mark(trails.tip, sling.fingertip);
-    if (out.is_pinched) mark(trails.pull, sling.arm ? sling.arm[1] : sling.puller);
+    if (out.tracked && sling.palm) trail.push([data.taken, sling.palm[0], sling.palm[1]]);
   }
 
   // ------------------------------------------------------------------ the picture in the game's camera panel
 
-  const WRONG = "#FF3B3B", RIGHT = "#35F26B"; // red until the player is in the right position to shoot
+  const WRONG = "#FF3B3B", RIGHT = "#35F26B", FREE = "#FFFFFF"; // the line: red until the player is in the right position to shoot. The target: white, green once locked
 
   function draw(now) {
-    const w = VIEW_WIDTH, h = Math.max(2, Math.round(VIEW_WIDTH * video.videoHeight / video.videoWidth / 2) * 2);
+    const w = VIEW_WIDTH, h = view ? view.h : Math.max(2, Math.round(VIEW_WIDTH * video.videoHeight / video.videoWidth / 2) * 2);
     if (shot.width !== w || shot.height !== h) { shot.width = w; shot.height = h; }
-    ink.setTransform(-1, 0, 0, 1, w, 0);
-    if (light > 0.02 && light < 0.35) ink.filter = "brightness(" + clamp(0.4 / Math.max(light, 0.08), 1, 3) + ")"; // lifts dim rooms
-    ink.drawImage(video, 0, 0, w, h);
-    ink.filter = "none";
-    ink.setTransform(1, 0, 0, 1, 0, 0);
+    if (view) ink.putImageData(new ImageData(view.pixels, view.w, view.h), 0, 0); // the very picture the hand was found in
+    else {
+      ink.setTransform(-1, 0, 0, 1, w, 0);
+      ink.drawImage(video, 0, 0, w, h);
+      ink.setTransform(1, 0, 0, 1, 0, 0);
+    }
     ink.lineCap = ink.lineJoin = "round";
     picture = fresh = true;
 
-    const out = sling.out, age = clamp(now - handsAt, 0, 0.1), px = (p) => [p[0] * w, p[1] * h];
-    if (now - handsAt < 0.4) for (const hand of hands.image) drawHand(hand, drift(hand, age), w, h);
-    const color = out.ready ? RIGHT : WRONG;
-    drawTrail(trails.tip, now, w, h, color);
-    drawTrail(trails.pull, now, w, h, color);
-    if (!out.tracked || !sling.reach) return;
-
-    if (sling.arm) { // the pulling arm, as warm as the power it gives
-      const points = sling.arm.map(px), start = out.is_pinched && sling.anchor && sling.anchor.elbow;
-      line(points, 11, color, 0.28);
-      line(points, 4, color, 0.95);
-      if (start) { // where the elbow was at the grab, and how far it has come since
-        ink.setLineDash([5, 6]);
-        line([px(start), points[1]], 2.5, "#FFFFFF", 0.9);
-        ink.setLineDash([]);
-        ring(px(start), 6, "#FFFFFF", 2);
-      }
-      dot(points[1], 6, color);
-      if (out.is_pinched) meter(points[1], out.pull_strength, color);
-    } else if (out.is_pinched && sling.puller) meter(px(sling.puller), out.pull_strength, color);
-
-    if (!sling.fingertip || sling.style === "solo" && out.is_pinched) return;
-    const c = sling.center(), tip = px(sling.fingertip);
-    corners((c[0] - sling.reach[0]) * w, (c[1] - sling.reach[1]) * h, sling.reach[0] * 2 * w, sling.reach[1] * 2 * h, color);
-    if (out.is_pinched && sling.puller) line([tip, px(sling.puller)], 3, color, 0.85); // the rubber band
-    ring(tip, 9, color, 3);
-    dot(tip, 3, "#FFFFFF");
+    const out = sling.out, px = (p) => [p[0] * w, p[1] * h];
+    if (now - handsAt < 0.4) for (const hand of hands.image) drawHand(hand, w, h);
+    const color = out.ready ? RIGHT : WRONG, target = sling.locked ? RIGHT : FREE;
+    drawTrail(now, w, h, color);
+    if (!out.tracked || !sling.reach || !sling.palm) return;
+    const at = px(sling.palm);
+    if (sling.locked) { // how far the hand has come since the lock
+      const start = px(sling.lockedAt);
+      ink.setLineDash([5, 6]);
+      line([start, at], 2.5, RIGHT, 0.9);
+      ink.setLineDash([]);
+      ring(start, 9, RIGHT, 3);
+      dot(start, 3, RIGHT);
+      meter(at, out.pull_strength, color);
+      return;
+    }
+    const c = sling.center();
+    corners((c[0] - sling.reach[0]) * w, (c[1] - sling.reach[1]) * h, sling.reach[0] * 2 * w, sling.reach[1] * 2 * h, target);
+    ring(at, 12, target, 3);
+    dot(at, 3, target);
   }
 
-  /** The picture on show is newer than the one the hand was found in: move the hand along the way it was going. */
-  function drift(hand, age) {
-    const dt = earlier ? handsAt - earlier.at : 0;
-    if (dt > 0.15 || dt < 0.005) return [0, 0];
-    const before = earlier.hands.image.reduce((best, h) => !best || gap(h[0], hand[0]) < gap(best[0], hand[0]) ? h : best, null);
-    if (!before || gap(before[0], hand[0]) > 0.2) return [0, 0];
-    return [0, 1].map((i) => (hand[MIDDLE_KNUCKLE][i] - before[MIDDLE_KNUCKLE][i]) / dt * age * 0.8);
-  }
-
-  function drawHand(hand, [dx, dy], w, h) {
+  function drawHand(hand, w, h) {
     ink.beginPath();
-    for (const [a, b] of BONES) { ink.moveTo((hand[a][0] + dx) * w, (hand[a][1] + dy) * h); ink.lineTo((hand[b][0] + dx) * w, (hand[b][1] + dy) * h); }
+    for (const [a, b] of BONES) { ink.moveTo(hand[a][0] * w, hand[a][1] * h); ink.lineTo(hand[b][0] * w, hand[b][1] * h); }
     ink.lineWidth = 2;
     ink.strokeStyle = "#5AE66EDD";
     ink.stroke();
     ink.fillStyle = "#FFFFFF";
     ink.beginPath();
-    for (const p of hand) { const x = (p[0] + dx) * w, y = (p[1] + dy) * h; ink.moveTo(x + 2, y); ink.arc(x, y, 2, 0, 7); }
+    for (const p of hand) { const x = p[0] * w, y = p[1] * h; ink.moveTo(x + 2, y); ink.arc(x, y, 2, 0, 7); }
     ink.fill();
   }
 
   /** The line of movement: a glowing ribbon that thins out and fades with age. */
-  function drawTrail(trail, now, w, h, color) {
+  function drawTrail(now, w, h, color) {
     while (trail.length && now - trail[0][0] > TRAIL) trail.shift();
     ink.strokeStyle = color;
     for (const [wide, strength] of [[11, 0.22], [4, 0.95]])
@@ -547,13 +450,15 @@
       light = 0.5;
       inbox = [];
       sling = new Sling();
+      stayAwake();
       wake("hands");
       open();
       requestAnimationFrame(beat);
     },
-    stop() { running = opening = false; turn++; close(); inbox = []; },
+    stop() { running = opening = false; turn++; close(); inbox = []; if (awake) awake.release().catch(() => {}); awake = null; },
     next() { camera++; tried = false; if (running) open(); },
     center() { sling.recenter(); },
+    unlock() { sling.unlock(); },
     read() { return inbox.shift() || ""; },
     /** The panel's picture; with onlyNew only if it changed. */
     view(onlyNew) {

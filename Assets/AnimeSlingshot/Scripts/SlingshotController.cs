@@ -4,13 +4,11 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Turns the pointing finger (webcam) or the mouse into a target on the fort, works out the launch angle that hits it,
-/// and runs the shot loop. Whichever of the two the player touched last is in charge.
+/// Runs the shot loop, the same for the open hand (webcam), the mouse and a touch screen: aim, lock the target, pull back, fire.
+/// Works out the launch angle that hits the target. Whichever of them the player used last is in charge.
 /// </summary>
 public class SlingshotController : MonoBehaviour
 {
-    struct Sample { public float time, pull; public Vector2 aim; }
-
     enum State { Ready, Flying, Ended }
 
     [Header("Input")]
@@ -22,7 +20,7 @@ public class SlingshotController : MonoBehaviour
     [Header("Slingshot")]
     public Transform aimPivot;
     public Transform leftTip, rightTip, pouch;
-    public LineRenderer leftBand, rightBand, trajectory;
+    public LineRenderer leftBand, rightBand;
     public Bird[] birdPrefabs;
 
     [Header("Aiming")]
@@ -41,19 +39,18 @@ public class SlingshotController : MonoBehaviour
     public float minSpeed = 9f, maxSpeed = 34f;
     [Tooltip("Pulls weaker than this are treated as a cancelled shot.")]
     public float minPull = 0.12f;
-    [Tooltip("Opening the fingers also jerks the hand, so the shot uses the pose from this long before release.")]
-    public float releaseLookback = 0.08f;
     public float resetDelay = 4f;
     public float gravity = 12f;
 
-    readonly List<Sample> history = new List<Sample>();
-    readonly List<Vector3> points = new List<Vector3>();
+    readonly List<RaycastResult> under = new List<RaycastResult>();
 
     State state;
     Bird bird;
     Vector2 targetAim, aim;
     float targetPull, pull, flightTime, lastHands = -99f, lastClick = -99f;
-    bool holding, mouseHolding, wasPinched;
+    bool holding;       // the target is locked
+    bool mouseHolding;  // by the mouse or a finger on the screen
+    bool wasPinched;
     static int selected; // kept when the stage reloads
     int[] stock;
 
@@ -63,13 +60,14 @@ public class SlingshotController : MonoBehaviour
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => selected = 0;
-    Vector2 mouseStart, mouseAimStart;
-    Gradient trajectoryGradient;
+    Vector2 pullFrom, lastMouse;
     Vector3 aimTarget, aimDirection = Vector3.forward;
 
     bool WebcamActive => Time.unscaledTime - lastHands < webcamTimeout && Time.unscaledTime - lastClick > mousePriority;
     /// <summary>Point the crosshair is on.</summary>
     public Vector3 AimTarget => aimTarget;
+    /// <summary>Locked and pulled: the next click or fist fires, wherever the pointer is.</summary>
+    public bool AboutToFire => holding && targetPull >= minPull;
     float StageFloor => GameModes.Instance.Current.stage.transform.position.y;
     float LaunchSpeed(float p) => Mathf.Lerp(minSpeed, maxSpeed, p);
 
@@ -78,12 +76,13 @@ public class SlingshotController : MonoBehaviour
         Application.runInBackground = true; // the OpenCV window usually has focus
         Physics.gravity = Vector3.down * gravity;
         Time.timeScale = 1f;
-        trajectoryGradient = new Gradient();
+        Time.maximumDeltaTime = 0.1f; // after a hitch the game goes on calmly instead of catching up in one jump
     }
 
     void Start()
     {
         aimTarget = PointOnFort(aim);
+        if (TrackerLink.Instance) TrackerLink.Instance.Unlock(); // a lock from before the level loaded
         RollWind();
         SpawnBird();
     }
@@ -110,31 +109,42 @@ public class SlingshotController : MonoBehaviour
 
     void ReadWebcam()
     {
-        // Every packet is processed, so a quick release between two frames is never missed.
+        // Every packet is processed, so a quick fist between two frames is never missed.
         while (TrackerLink.Instance && TrackerLink.Instance.TryRead(out TrackerLink.Packet p))
         {
-            if (!p.tracked) // hands lost: never fire by accident
+            if (!p.tracked) // hand lost: never fire by accident
             {
-                if (holding && !mouseHolding) CancelPull();
+                if (holding && !mouseHolding) Unlock();
                 wasPinched = false;
                 continue;
             }
             lastHands = Time.unscaledTime;
-            bool pinchStarted = p.is_pinched && !wasPinched;
+            bool fist = p.is_pinched && !wasPinched;
             wasPinched = p.is_pinched;
-            if (mouseHolding) continue;
-            if (pinchStarted) lastClick = -99f; // pinching takes control back from the mouse
-            if (!WebcamActive) continue;
+            if (fist && Time.unscaledTime - lastClick > 1f) // a fist takes control back from a mouse that lies still
+            {
+                if (mouseHolding) Unlock(false);
+                lastClick = -99f;
+            }
+            if (mouseHolding || !WebcamActive) continue;
 
-            if (state == State.Flying && pinchStarted && bird) bird.TryUsePower();
-            if (holding && !p.is_pinched) { Release(releaseLookback); continue; }
+            if (state != State.Ready) // nothing to lock while a bird flies: a fist uses its power
+            {
+                if (fist && state == State.Flying && bird) bird.TryUsePower();
+                if (p.is_pinched) TrackerLink.Instance.Unlock();
+                continue;
+            }
+            if (holding && !p.is_pinched) { Fire(p.pull_strength); continue; }
             targetAim = new Vector2(Mathf.Clamp(p.aim_x, -1, 1), Mathf.Clamp(p.aim_y, -1, 1));
             targetPull = p.is_pinched ? Mathf.Clamp01(p.pull_strength) : 0f;
-            if (p.is_pinched && !holding && CanShoot) BeginHold();
+            if (p.is_pinched && !holding && CanShoot) Lock();
         }
     }
 
-    /// <summary>Point to aim; press and drag down to pull; drag sideways to fine-tune; scroll moves the aim up and down.</summary>
+    /// <summary>
+    /// Mouse: move to aim, click to lock the target, pull the mouse back for power, click to fire; the right button unlocks.
+    /// Touch: tap the target to lock it, drag down for power, let go to fire; tapping elsewhere moves the target.
+    /// </summary>
     void ReadMouse(Pointer mouse, bool pressed)
     {
         Vector2 pos = mouse.position.ReadValue();
@@ -147,19 +157,36 @@ public class SlingshotController : MonoBehaviour
             if (pressed && CanShoot)
             {
                 mouseHolding = true;
-                mouseStart = pos;
-                mouseAimStart = targetAim;
-                BeginHold();
+                pullFrom = pos;
+                Lock();
             }
             return;
         }
 
-        lastClick = Time.unscaledTime;
-        mouseAimStart.y = Mathf.Clamp(mouseAimStart.y + Mathf.Clamp(mouse is Mouse m ? m.scroll.ReadValue().y : 0f, -1, 1) * 0.04f, -1, 1);
-        Vector2 drag = (pos - mouseStart) / Screen.height;
-        targetPull = Mathf.Clamp01(-drag.y / 0.35f);
-        targetAim = new Vector2(Mathf.Clamp(mouseAimStart.x - drag.x * 0.9f, -1, 1), mouseAimStart.y);
-        if (!mouse.press.isPressed) { mouseHolding = false; Release(0f); }
+        if ((pos - lastMouse).sqrMagnitude > 4f) lastClick = Time.unscaledTime;
+        lastMouse = pos;
+        float room = Mathf.Clamp(pullFrom.y / Screen.height - 0.05f, 0.15f, 0.32f); // full power always fits below the target
+        float drag = Mathf.Clamp01((pullFrom.y - pos.y) / Screen.height / room);
+        if (mouse is Touchscreen)
+        {
+            if (pressed) { pullFrom = pos; drag = 0f; }
+            targetPull = mouse.press.isPressed ? drag : 0f;
+            if (!mouse.press.wasReleasedThisFrame) return;
+            if (drag >= minPull) Fire(drag);
+            else if ((pos - pullFrom).magnitude < Screen.height * 0.02f) targetAim = AimUnderCursor(pos);
+            return;
+        }
+        targetPull = drag;
+        if (pressed) Fire(drag);
+        else if (mouse is Mouse m && m.rightButton.wasPressedThisFrame) Unlock();
+    }
+
+    /// <summary>Asks the interface directly: on a phone the answer is needed in the very moment the finger lands.</summary>
+    bool OverButton(Vector2 screen)
+    {
+        if (!EventSystem.current) return false;
+        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = screen }, under);
+        return under.Count > 0;
     }
 
     Vector2 AimUnderCursor(Vector2 screen)
@@ -175,37 +202,34 @@ public class SlingshotController : MonoBehaviour
     /// <summary>The fort ignores hits while it settles, so shooting waits for that too.</summary>
     bool CanShoot => state == State.Ready && bird && !AnimeCameraRig.Instance.InIntro && Time.timeSinceLevelLoad > Destructible.SettleTime;
 
-    void BeginHold()
+    /// <summary>From here on the target stays where it is.</summary>
+    void Lock()
     {
         holding = true;
-        history.Clear();
+        GameHUD.Instance.TargetLocked();
     }
 
-    void CancelPull()
+    /// <summary>Back to aiming without a shot.</summary>
+    void Unlock(bool handsToo = true)
     {
         holding = mouseHolding = false;
         targetPull = 0f;
+        if (handsToo && TrackerLink.Instance) TrackerLink.Instance.Unlock();
     }
 
-    void Release(float lookback)
+    /// <summary>Fires at the locked target; with next to no power it only unlocks it.</summary>
+    void Fire(float power)
     {
-        if (!holding) return;
-        holding = false;
-        var shot = new Sample { pull = pull, aim = aim };
-        float wanted = Time.unscaledTime - lookback;
-        for (int i = history.Count - 1; i >= 0 && lookback > 0; i--)
-        {
-            shot = history[i];
-            if (shot.time <= wanted) break;
-        }
+        holding = mouseHolding = false;
         targetPull = 0f;
-        if (state != State.Ready || shot.pull < minPull) return;
+        power = Mathf.Clamp01(power);
+        if (state != State.Ready || !bird || power < minPull) return;
         arriving = 1f;
-        aim = shot.aim;
-        pull = shot.pull;
+        aim = targetAim;
+        pull = power;
         aimTarget = PointOnFort(aim);
         ApplyPose();
-        Launch(shot.pull);
+        Launch(power);
     }
 
     // ---------------------------------------------------------------- loop
@@ -218,22 +242,24 @@ public class SlingshotController : MonoBehaviour
 
         if (modes.MenuOpen || BirdSelector.Instance.GuideOpen)
         {
-            while (TrackerLink.Instance && TrackerLink.Instance.TryRead(out _)) { } // keeps the camera panel up to date
-            if (holding) CancelPull();
-            GameHUD.Instance.SetAim(default, false, false);
+            while (TrackerLink.Instance && TrackerLink.Instance.TryRead(out TrackerLink.Packet p)) // keeps the camera panel up to date
+                if (p.is_pinched) TrackerLink.Instance.Unlock();
+            wasPinched = false;
+            if (holding) Unlock();
+            GameHUD.Instance.SetAim(default, false, false, false, false);
             if (modes.MenuOpen) { targetAim = Vector2.zero; pull = 0f; ApplyPose(); }
             return;
         }
 
         ReadWebcam();
         var mouse = Pointer.current; // a finger on a touch screen works like the mouse
-        bool pressed = mouse != null && mouse.press.wasPressedThisFrame && !(EventSystem.current && EventSystem.current.IsPointerOverGameObject());
-        if (pressed && !(holding && !mouseHolding)) lastClick = Time.unscaledTime;
+        bool pressed = mouse != null && mouse.press.wasPressedThisFrame && !OverButton(mouse.position.ReadValue());
+        if (pressed) lastClick = Time.unscaledTime;
         if (pressed || holding || wasPinched) AnimeCameraRig.Instance.SkipIntro();
         bool webcam = WebcamActive && !mouseHolding;
         if (!webcam)
         {
-            if (holding && !mouseHolding) CancelPull(); // the tracker went silent mid-draw
+            if (holding && !mouseHolding) Unlock(); // the tracker went silent in the middle of a pull
             if (mouse != null) ReadMouse(mouse, pressed);
         }
 
@@ -243,11 +269,6 @@ public class SlingshotController : MonoBehaviour
         aim = Vector2.Lerp(aim, targetAim, k);
         pull = Mathf.Lerp(pull, ready && holding ? targetPull : 0f, k);
         aimTarget = Vector3.Lerp(aimTarget, PointOnFort(aim), 1 - Mathf.Exp(-26f * Time.unscaledDeltaTime));
-        if (holding)
-        {
-            history.Add(new Sample { time = Time.unscaledTime, aim = aim, pull = pull });
-            if (history.Count > 120) history.RemoveAt(0);
-        }
 
         ApplyPose();
         if (!ready && (flightTime += Time.deltaTime) >= resetDelay)
@@ -257,7 +278,7 @@ public class SlingshotController : MonoBehaviour
         }
 
         GameHUD.Instance.SetPower(pull, holding, webcam);
-        GameHUD.Instance.SetAim(aimTarget, state == State.Ready && !AnimeCameraRig.Instance.InIntro, pull >= fullReachPull);
+        GameHUD.Instance.SetAim(aimTarget, state == State.Ready && !AnimeCameraRig.Instance.InIntro, holding, pull >= fullReachPull, webcam);
         GameHUD.Instance.SetPowerPrompt(state == State.Flying && bird && bird.PowerReady ? bird : null);
         if (state == State.Ready) AnimeCameraRig.Instance.SetAim(aim, pull);
     }
@@ -354,7 +375,6 @@ public class SlingshotController : MonoBehaviour
         Vector3 side = pouch.right * 0.36f;
         DrawBand(leftBand, leftTip.position, seat - side, pouch.position);
         DrawBand(rightBand, rightTip.position, seat + side, pouch.position);
-        DrawTrajectory(seat, dir);
     }
 
     void DrawBand(LineRenderer band, Vector3 tip, Vector3 side, Vector3 back)
@@ -364,37 +384,6 @@ public class SlingshotController : MonoBehaviour
         band.SetPosition(2, back);
         band.widthMultiplier = Mathf.Lerp(0.17f, 0.085f, pull); // rubber thins as it stretches
         band.startColor = band.endColor = Color.Lerp(new Color(0.95f, 0.16f, 0.12f), new Color(1f, 0.62f, 0.15f), pull);
-    }
-
-    void DrawTrajectory(Vector3 start, Vector3 dir)
-    {
-        bool show = state == State.Ready && holding && pull > minPull;
-        trajectory.enabled = show;
-        if (!show) return;
-
-        // Same semi-implicit Euler step as PhysX, so the preview matches the real flight.
-        points.Clear();
-        Vector3 p = start, v = dir * LaunchSpeed(pull);
-        float dt = Time.fixedDeltaTime;
-        points.Add(p);
-        for (int i = 1; i * dt < GameModes.Instance.Current.previewSeconds; i++)
-        {
-            v += (Physics.gravity + Bird.Wind) * dt;
-            Vector3 step = v * dt;
-            if (Physics.SphereCast(p, (bird ? bird.Girth : Bird.Radius) * 0.95f, step.normalized, out RaycastHit hit, step.magnitude))
-            {
-                points.Add(p + step.normalized * hit.distance);
-                break;
-            }
-            p += step;
-            if (i % 2 == 0) points.Add(p);
-        }
-        trajectory.positionCount = points.Count;
-        for (int i = 0; i < points.Count; i++) trajectory.SetPosition(i, points[i]);
-        trajectoryGradient.SetKeys(
-            new[] { new GradientColorKey(Color.Lerp(new Color(0.5f, 1f, 1f), new Color(1f, 0.6f, 0.2f), pull), 0), new GradientColorKey(Color.white, 1) },
-            new[] { new GradientAlphaKey(0.2f, 0), new GradientAlphaKey(1, 0.15f), new GradientAlphaKey(0.75f, 1) });
-        trajectory.colorGradient = trajectoryGradient;
     }
 
     void Launch(float power)
@@ -416,7 +405,7 @@ public class SlingshotController : MonoBehaviour
     public void NewBird()
     {
         if (state != State.Flying) return;
-        CancelPull();
+        Unlock();
         NextTurn();
     }
 
@@ -443,7 +432,7 @@ public class SlingshotController : MonoBehaviour
 
     void EndStage()
     {
-        CancelPull();
+        Unlock();
         state = State.Ended;
         flightTime = resetDelay - 2.5f; // hold on the banner before the next stage
         if (!GameHUD.Instance.StageClear) return;

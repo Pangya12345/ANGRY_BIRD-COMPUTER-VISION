@@ -14,7 +14,7 @@ public partial class TrackerLink : MonoBehaviour
         public float aim_x;
         public float aim_y;
         public float pull_strength;
-        public bool is_pinched;
+        [Tooltip("The target is locked.")] public bool is_pinched;
         public bool tracked = true; // stays true when a sender omits the field
         public string status = "ok";
         public string style = "";
@@ -32,11 +32,13 @@ public partial class TrackerLink : MonoBehaviour
     /// <summary>Newest camera picture with the tracking drawn on it; null until one arrives.</summary>
     public Texture2D View { get; private set; }
     public CameraState State { get; private set; } = CameraState.Off;
-    /// <summary>"bow", "hands" or "solo": how the player is controlling the sling.</summary>
+    /// <summary>"palm" while a hand is in control.</summary>
     public string Style { get; private set; } = "";
     public int Fps { get; private set; }
-    /// <summary>The player is in the right position to shoot: opening the hand now sends the bird to the target.</summary>
+    /// <summary>The player is in the right position to shoot: a fist now sends the bird to the target.</summary>
     public bool Ready { get; private set; }
+    /// <summary>A fist has locked the target.</summary>
+    public bool Locked { get; private set; }
     /// <summary>The player's next step, in words.</summary>
     public string Hint { get; private set; } = "";
     public bool Enabled { get; private set; }
@@ -66,6 +68,7 @@ public partial class TrackerLink : MonoBehaviour
         Style = p.style ?? "";
         Fps = p.fps;
         Ready = p.ready && p.tracked;
+        Locked = p.is_pinched && p.tracked;
         Hint = p.tracked ? p.hint ?? "" : "";
         State = p.status switch
         {

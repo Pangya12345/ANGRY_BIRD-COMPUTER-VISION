@@ -78,6 +78,8 @@ public partial class TrackerLink
 
     public void NextCamera() => Send("camera");
     public void Center() => Send("center");
+    /// <summary>Back to aiming: the fist was meant for something else.</summary>
+    public void Unlock() => Send("unlock");
 
     /// <summary>First-time setup in a visible window: creates the Python environment next to the tracker.</summary>
     public void Install()

@@ -39,7 +39,7 @@ public static partial class AnimeSceneBuilder
     static List<MeshRenderer> spireRoots;
     static GameObject sunShafts, meadow, nightProps, alpineProps, petalsFx, firefliesFx, snowFx;
     const float MesaHeight = 3.2f;
-    static Material fxGlow, fxStar, fxRing, fxPetal, fxTrail, fxWing, fxBand, fxDots, fxWind;
+    static Material fxGlow, fxStar, fxRing, fxPetal, fxTrail, fxWing, fxBand, fxWind;
 
     /// <summary>A recompile during play wipes the running game's state, so leave play mode cleanly instead.</summary>
     [InitializeOnLoadMethod]
@@ -236,7 +236,6 @@ public static partial class AnimeSceneBuilder
         fxTrail = Fx("FxTrail", 5, new Color(3.2f, 3.2f, 3.2f), true);
         fxWing = Fx("FxWingTrail", 6, new Color(1.6f, 1.6f, 1.6f), true);
         fxBand = Fx("FxBand", 6, new Color(1.9f, 1.9f, 1.9f), false);
-        fxDots = Fx("FxDots", 3, new Color(2, 2, 2), false, 1.5f, 1.6f, 2.8f);
         fxPool = Fx("FxLanternPool", 0, new Color(1.1f, 0.5f, 0.15f, 0.55f), true);
         fxSnow = Fx("FxSnow", 0, new Color(1.4f, 1.45f, 1.5f), false);
         fxShaft = Fx("FxSunShaft", 7, new Color(1f, 0.8f, 0.5f, 0.09f), true);
@@ -445,7 +444,7 @@ public static partial class AnimeSceneBuilder
             for (int o = 0; o < 5; o++)
             {
                 float q = 1 - Mathf.Abs(Mathf.PerlinNoise(x + seed + o * 17, y + 3.3f + o * 9) * 2 - 1);
-                sum += Mathf.Pow(q, 1.4f) * amp;
+                sum += Mathf.Pow(Mathf.Max(0, q), 1.4f) * amp; // the noise sometimes goes a hair beyond 0 to 1
                 amp *= 0.5f;
                 x *= 2.1f; y *= 2.1f;
             }
@@ -454,7 +453,7 @@ public static partial class AnimeSceneBuilder
         Vector3 P(float a, float w)
         {
             float summit = Ridge(a * 3.4f, 0);
-            float h = Mathf.Lerp(low, high, summit * 1.05f) * Mathf.Lerp(valley, 1, Mathf.SmoothStep(0, 1, Mathf.Abs(a + 0.08f) / 0.75f)) * Mathf.Pow(w, 1.1f) * (0.72f + 0.45f * Ridge(a * radius * 0.03f, w * 2.2f));
+            float h = Mathf.Lerp(low, high, summit * 1.05f) * Mathf.Lerp(valley, 1, Mathf.SmoothStep(0, 1, Mathf.Abs(a + 0.08f) / 0.75f)) * Mathf.Pow(Mathf.Max(0, w), 1.1f) * (0.72f + 0.45f * Ridge(a * radius * 0.03f, w * 2.2f));
             float r = radius + depth * w + (Ridge(a * radius * 0.022f + 5, w * 1.4f) - 0.5f) * depth * 0.5f;
             return new Vector3(Mathf.Sin(a) * r, h - 25f, Mathf.Cos(a) * r);
         }
@@ -666,7 +665,7 @@ public static partial class AnimeSceneBuilder
     static GameObject[] BuildStages()
     {
         GameObject tung = BuildTungPrefab(), boneca = BuildBonecaPrefab(), patapim = BuildPatapimPrefab(), tralalero = BuildTralaleroPrefab();
-        Tnt tnt = BuildTntPrefab();
+        Tnt tnt = BuildTntPrefab(), tntBox = BuildTntBoxPrefab();
         GameObject enemy = tung;
         float nerve = 14f;
         Transform Stage(string name, float tough, float heavy, float targetNerve)
@@ -690,6 +689,7 @@ public static partial class AnimeSceneBuilder
             var hidden = stage.gameObject.AddComponent<HiddenTnt>();
             hidden.prefab = tnt;
             hidden.count = count;
+            hidden.box = tntBox;
         }
 
         // Each level adds heavier stone, more cover and tougher targets to the one before.
@@ -1264,11 +1264,6 @@ public static partial class AnimeSceneBuilder
             band.SetPositions(new[] { new Vector3(s * 0.79f, 2.28f, 0), new Vector3(s * 0.36f, 2.28f, 0), new Vector3(0, 2.28f, -0.36f) });
             band.startColor = band.endColor = new Color(0.95f, 0.16f, 0.12f);
         }
-        c.trajectory = Line("Trajectory Preview", root, fxDots, 0, 0.2f);
-        c.trajectory.textureMode = LineTextureMode.Tile;
-        c.trajectory.widthCurve = AnimationCurve.Linear(0, 1, 1, 1.5f);
-        c.trajectory.widthMultiplier = 0.2f;
-        c.trajectory.enabled = false;
         c.birdPrefabs = birds;
 
         // Launch pad dressing.
@@ -1499,11 +1494,13 @@ public static partial class AnimeSceneBuilder
         hud.birdText = Label("Shots", t, "", 32, new Color(1f, 0.8f, 0.75f), TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(-48, -398), 2.5f);
         hud.windText = Label("Wind", t, "", 30, new Color(0.7f, 1f, 0.95f), TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(-48, -446), 2.5f);
         hud.inputText = Label("Input", t, "MOUSE", 28, Color.white, TextAnchor.LowerLeft, Vector2.zero, new Vector2(48, 34), 2.5f);
-        hud.hintText = Label("Hint", t, "POINT to aim. GRAB, PULL your elbow back until the line turns GREEN, OPEN.\nMOUSE: point, hold, drag down, release",
+        hud.hintText = Label("Hint", t, "OPEN HAND aims. FIST locks the target. PULL BACK for power. FIST again fires!\nMOUSE: move to aim, click to lock, pull down, click to fire",
             28, Color.white, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0, -104), 2.5f);
         hud.tapText = Label("Power Prompt", t, "", 44, Color.white, TextAnchor.LowerCenter, new Vector2(0.5f, 0), new Vector2(220, 130), 3.5f);
         hud.reticle = Ui("Reticle", t, Vector2.one * 0.5f, Vector2.zero, Vector2.one * 120);
         hud.reticle.pivot = Vector2.one * 0.5f;
+        hud.lockText = Label("Next Step", hud.reticle, "", 30, Color.white, TextAnchor.UpperCenter, new Vector2(0.5f, 0), new Vector2(0, -52), 2.5f);
+        hud.lockText.enabled = false;
         Graphic Mark(bool ring)
         {
             var img = Fill(Ui(ring ? "Ring" : "Cross", hud.reticle, Vector2.zero, default, default)).gameObject.AddComponent<Image>();
@@ -1724,11 +1721,11 @@ public static partial class AnimeSceneBuilder
         Label("Title", board.transform, "HOW TO PLAY", 60, gold, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0, -36), 4);
         var rows = new[]
         {
-            ("GOAL", "Knock out every target before you run out of birds. Hit the TNT in the building for a big bang."),
-            ("CAMERA", "Aim with the tip of your finger. Grab with the other hand, pull your elbow back, and open your hand to fire.\nThe line in the picture is red until you are ready, then green. One hand works too: point, close it, pull back, open."),
-            ("MOUSE", "Point at the fort, hold the left button, drag down to pull, release to fire. Dragging sideways fine-tunes the aim."),
-            ("PULL", "The further back your elbow and hand go, the harder the shot. Past the gold mark the bird reaches the crosshair."),
-            ("POWERS", "Grab again, click or press SPACE in mid-air. Strong birds are few, so save them."),
+            ("GOAL", "Knock out every target before you run out of birds. Hit the TNT in the building, or make the TNT box fall: it explodes on the ground."),
+            ("CAMERA", "Move your open hand to aim. Make a fist: the target turns green and is locked. Open your hand, pull it back, away from the screen, and make a fist again to fire. The line in the picture turns green when you are ready."),
+            ("MOUSE", "Move to aim and click to lock the target. Pull the mouse down for power and click again to fire. The right button unlocks. On a touch screen: tap the target, drag down, let go."),
+            ("POWER", "The further back you pull, the harder the shot. Past the gold mark the bird reaches the target."),
+            ("SPECIAL", "Make a fist, click or press SPACE while the bird flies. Strong birds are few, so save them."),
             ("KEYS", "1-5 pick a bird    R next bird    T restart    M levels    TAB bird guide    C center the aim    ESC back"),
         };
         float y = -134;
@@ -1738,7 +1735,7 @@ public static partial class AnimeSceneBuilder
             var line = Label(head + " Text", board.transform, body, 27, Color.white, TextAnchor.UpperLeft, left, new Vector2(262, y - 2), 1.5f);
             line.fontStyle = FontStyle.Normal;
             line.horizontalOverflow = HorizontalWrapMode.Wrap;
-            float height = head == "CAMERA" ? 176 : head == "POWERS" ? 66 : 106;
+            float height = head == "CAMERA" || head == "MOUSE" ? 142 : head == "SPECIAL" || head == "POWER" ? 76 : 106;
             line.rectTransform.sizeDelta = new Vector2(910, height);
             y -= height;
         }
@@ -1755,7 +1752,7 @@ public static partial class AnimeSceneBuilder
             ("HARD", "SNOW MOUNTAIN", "BRR BRR PATAPIM", "4CC3F0"),
             ("EXPERT", "TROPICAL BEACH", "TRALALERO TRALALA", "FF9A3C"),
         };
-        var rules = new[] { (2f, 5f, 0f), (2.5f, 0.7f, 1f), (3f, 0.42f, 1.9f), (3.9f, 0.32f, 2.8f) }; // firepower, preview, wind
+        float[] firepower = { 2f, 2.5f, 3f, 3.9f }; // no wind: a locked target is where the bird goes
 
         Transform t = hud.transform;
         var gm = new GameObject("Game Modes").AddComponent<GameModes>();
@@ -1781,7 +1778,7 @@ public static partial class AnimeSceneBuilder
         menu.color = new Color(0.06f, 0.03f, 0.12f, 0.42f);
         gm.menu = menu.gameObject;
         Label("Title", menu.transform, "CHOOSE A LEVEL", 84, new Color(1f, 0.86f, 0.3f), TextAnchor.UpperCenter, top, new Vector2(0, -90), 6);
-        Label("Sub", menu.transform, "Click, or press 1 / 2 / 3 / 4", 36, new Color(0.75f, 0.97f, 1f), TextAnchor.UpperCenter, top, new Vector2(0, -206), 3);
+        gm.menuHint = Label("Sub", menu.transform, "Click, or press 1 / 2 / 3 / 4", 36, new Color(0.75f, 0.97f, 1f), TextAnchor.UpperCenter, top, new Vector2(0, -206), 3);
         var bottom = new Vector2(0.5f, 0);
         gm.backButton = PillButton("Back", menu.transform, "BACK", 38, UiArt.Pill("Violet", Hex("A98BFF"), Hex("5A34C0")), bottom, new Vector2(-170, 50), new Vector2(310, 100));
         gm.homeButton = PillButton("Main Menu", menu.transform, "MAIN MENU", 38, UiArt.Pill("Coral", Hex("FF7A6B"), Hex("C8264F")), bottom, new Vector2(170, 50), new Vector2(310, 100));
@@ -1796,7 +1793,7 @@ public static partial class AnimeSceneBuilder
         for (int i = 0; i < info.Length; i++)
         {
             Color c = Hex(info[i].Item4);
-            gm.modes[i] = new GameModes.Mode { label = info[i].Item1, place = info[i].Item2, enemy = info[i].Item3, color = c, stage = stages[i], firepower = rules[i].Item1, previewSeconds = rules[i].Item2, maxWind = rules[i].Item3 };
+            gm.modes[i] = new GameModes.Mode { label = info[i].Item1, place = info[i].Item2, enemy = info[i].Item3, color = c, stage = stages[i], firepower = firepower[i] };
             GameModes.Mode mode = gm.modes[i];
             mode.sky = new[] { skyDay, skyNight, skyMountain, skyBeach }[i];
             mode.ground = i == 2 ? groundSnow : ground;

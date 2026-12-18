@@ -6,6 +6,9 @@ public class HiddenTnt : MonoBehaviour
 {
     public Tnt prefab;
     public int count = 2;
+    [Tooltip("The square box. It always stands on an upper floor, from where it can fall.")]
+    public Tnt box;
+    public int boxes = 1;
     [Tooltip("Heights of the floors a bomb can stand on.")]
     public float[] floors = { 0f, 3.42f, 6.72f };
     [Tooltip("Half the width and depth of the building.")]
@@ -22,25 +25,31 @@ public class HiddenTnt : MonoBehaviour
     void Start()
     {
         Physics.SyncTransforms();
-        var chosen = Choose(AnimeCameraRig.Instance.aimPosition);
+        Vector3 eye = AnimeCameraRig.Instance.aimPosition;
+        var taken = new List<Vector3>();
+        Place(box, boxes, 1, 10f);
+        Place(prefab, count, 0, 35f);
         previous.Clear();
-        foreach (Vector3 spot in chosen)
+        previous.AddRange(taken);
+
+        void Place(Tnt bomb, int wanted, int lowestFloor, float turn)
         {
-            Instantiate(prefab, transform.TransformPoint(spot), Quaternion.Euler(0, Random.Range(-35f, 35f), 0), transform);
-            previous.Add(spot);
+            List<Vector3> spots = Choose(eye, wanted, lowestFloor, taken);
+            foreach (Vector3 spot in spots) Instantiate(bomb, transform.TransformPoint(spot), Quaternion.Euler(0, Random.Range(-turn, turn), 0), transform);
+            taken.AddRange(spots);
+            if (spots.Count < wanted) Debug.LogWarning($"{name}: only {spots.Count} of {wanted} {bomb.name} found a spot in view.");
         }
-        if (chosen.Count < count) Debug.LogWarning($"{name}: only {chosen.Count} of {count} bombs found a spot in view.");
     }
 
     /// <summary>Random free spots in plain view. The best seen ones fill in if too few are clear enough.</summary>
-    public List<Vector3> Choose(Vector3 eye)
+    public List<Vector3> Choose(Vector3 eye, int count, int lowestFloor, List<Vector3> taken)
     {
         var chosen = new List<Vector3>();
         var spare = new List<(Vector3 spot, float view)>();
         for (int i = 0; i < Tries && chosen.Count < count; i++)
         {
-            var spot = new Vector3(Random.Range(-inside.x, inside.x), floors[Random.Range(0, floors.Length)], Random.Range(-inside.y, inside.y));
-            if (!Free(spot) || Hides(spot, chosen) || i < Tries / 2 && Near(spot, previous)) continue;
+            var spot = new Vector3(Random.Range(-inside.x, inside.x), floors[Random.Range(lowestFloor, floors.Length)], Random.Range(-inside.y, inside.y));
+            if (!Free(spot) || Hides(spot, chosen) || Hides(spot, taken) || i < Tries / 2 && Near(spot, previous)) continue;
             float view = View(eye, transform.TransformPoint(spot));
             if (view >= WantedView) chosen.Add(spot);
             else if (view > 0.2f) spare.Add((spot, view));

@@ -4,6 +4,7 @@ mergeInto(LibraryManager.library, {
   FuriousHandsStop: function () { if (window.FuriousHands) window.FuriousHands.stop(); },
   FuriousHandsNext: function () { if (window.FuriousHands) window.FuriousHands.next(); },
   FuriousHandsCenter: function () { if (window.FuriousHands) window.FuriousHands.center(); },
+  FuriousHandsUnlock: function () { if (window.FuriousHands) window.FuriousHands.unlock(); },
   FuriousHandsRead: function () {
     var text = window.FuriousHands ? window.FuriousHands.read() : "";
     var size = lengthBytesUTF8(text) + 1, at = _malloc(size);

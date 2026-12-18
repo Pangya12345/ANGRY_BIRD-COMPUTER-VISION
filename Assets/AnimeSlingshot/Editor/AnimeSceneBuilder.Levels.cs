@@ -10,7 +10,7 @@ public static partial class AnimeSceneBuilder
     static Material frogSkin, frogBelly, tyre, tyreWall, steel, skin, moss, root, fur, muzzle, leafCap, sharkSkin, sharkLid, sneaker, sneakerSole, sneakerLace, gum;
     static Material irisBrown, irisGold, irisGreen, irisBlue, barkDark, toadstool, toenail;
     static Material bamboo, driftwood, wetWood, coralStone, thatch, sand, sea, palmLeaf, palmBark, coconut, island, skyBeach, sail, stripeRed, stripeWhite, stripeBlue, shell;
-    static Material tntRed, tntPaper, tntInk, rope;
+    static Material tntRed, tntPaper, tntInk, tntBoards, tntFrame, rope;
     static GameObject inland, beachProps, sprayFx;
 
     static readonly Vector4 SunBeach = new Vector4(0.3f, 0.33f, 0.9f, 0);
@@ -67,6 +67,8 @@ public static partial class AnimeSceneBuilder
         tntRed = Toon("TntRed", Hex("E0302A"), 2.2f, m => { m.SetFloat("_SpecStrength", 0.45f); m.SetFloat("_SpecSize", 0.45f); m.SetColor("_EmissionColor", new Color(0.12f, 0.01f, 0.01f)); });
         tntPaper = Toon("TntPaper", Hex("FFF0CC"), 1.6f);
         tntInk = Toon("TntInk", Hex("201418"), 0, m => m.SetFloat("_RimStrength", 0));
+        tntBoards = Toon("TntBoards", Hex("D9322A"), 2f, Pattern(1, "8E1A1C", null, 1.6f));
+        tntFrame = Toon("TntFrame", Hex("E9A23C"), 2f, Pattern(1, "A8651E", null, 2.2f));
         rope = Toon("TntFuse", Hex("D8C29A"), 1.2f, Pattern(1, "8A6E4A", null, 6f));
 
         var water = new Material(Shader.Find("AnimeSlingshot/Sea")) { name = "BeachSea" };
@@ -809,6 +811,80 @@ public static partial class AnimeSceneBuilder
 
     // ------------------------------------------------------------------ TNT
 
+    /// <summary>The fuse of a bundle 0.74 high, spitting sparks.</summary>
+    static void BurningFuse(Transform vis)
+    {
+        Part("Fuse", vis, M("TntFuse", () => MeshKit.Tube(new[] { new Vector3(0, 0.74f, 0), new Vector3(0.03f, 0.87f, 0.02f), new Vector3(0.12f, 0.93f, -0.02f), new Vector3(0.19f, 1.0f, -0.06f) }, new[] { 0.02f, 0.018f, 0.018f, 0.016f }, 8)), rope);
+        var tip = Empty("Sparks", vis, new Vector3(0.195f, 1.02f, -0.065f));
+        var ps = tip.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 2.4f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.09f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.4f), new Color(1f, 0.45f, 0.12f));
+        main.gravityModifier = 0.35f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 40;
+        var emission = ps.emission;
+        emission.rateOverTime = 45;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.01f;
+        var size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, 1, 1, 0));
+        var r = ps.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = fxGlow;
+        r.renderMode = ParticleSystemRenderMode.Stretch;
+        r.velocityScale = 0.05f;
+        r.lengthScale = 1.2f;
+        NoShadow(Part("Ember", vis, Ball(), lanternGlow, tip.transform.localPosition, default, Vector3.one * 0.028f));
+    }
+
+    /// <summary>The square box: red boards in a wooden frame, TNT on every side. Explodes when it falls to the ground.</summary>
+    static Tnt BuildTntBoxPrefab()
+    {
+        const float Size = 0.76f, Half = Size / 2;
+        var go = new GameObject("TNT Box");
+        var col = go.AddComponent<BoxCollider>();
+        col.size = Vector3.one * Size;
+        col.center = Vector3.up * Half;
+        var rb = go.AddComponent<Rigidbody>();
+        rb.mass = 2.5f;
+        rb.sleepThreshold = 0.02f;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        var tnt = go.AddComponent<Tnt>();
+        tnt.explodesOnLanding = true;
+        tnt.reach = 3.6f;
+        Transform vis = tnt.visual = Empty("Visual", go.transform).transform;
+
+        Part("Boards", vis, M("TntBoxBoards", () => MeshKit.Box(Vector3.one * (Size - 0.05f), 0.02f)), tntBoards, Vector3.up * Half);
+        Mesh beam = M("TntBoxBeam", () => MeshKit.Box(new Vector3(Size, 0.1f, 0.1f), 0.018f));
+        const float Edge = Half - 0.05f;
+        for (int x = -1; x <= 1; x += 2)
+            for (int z = -1; z <= 1; z += 2)
+            {
+                Part("Beam", vis, beam, tntFrame, new Vector3(0, Half + x * Edge, z * Edge));
+                Part("Beam", vis, beam, tntFrame, new Vector3(z * Edge, Half + x * Edge, 0), new Vector3(0, 90, 0), new Vector3(0.74f, 1, 1));
+                Part("Beam", vis, beam, tntFrame, new Vector3(x * Edge, Half, z * Edge), new Vector3(0, 0, 90), new Vector3(0.74f, 1, 1));
+                foreach (float y in new[] { -Edge, Edge }) Part("Nail", vis, Ball(), tntInk, new Vector3(x * Edge, Half + y, z * (Half + 0.002f)), default, new Vector3(0.016f, 0.016f, 0.008f));
+            }
+        Mesh plate = M("TntBoxPlate", () => MeshKit.Box(new Vector3(0.55f, 0.3f, 0.03f), 0.01f));
+        for (int side = 0; side < 4; side++)
+        {
+            Quaternion turn = Quaternion.Euler(0, side * 90, 0);
+            Part("Plate", vis, plate, tntPaper, Vector3.up * Half + turn * new Vector3(0, 0, -Half + 0.015f), new Vector3(0, side * 90, 0));
+            Part("TNT", vis, meshes["TntLetters"], tntInk, Vector3.up * Half + turn * new Vector3(0, 0, -Half - 0.004f), new Vector3(0, side * 90, 0), new Vector3(1.35f, 1.35f, 1));
+        }
+        BurningFuse(Empty("Fuse Holder", vis, new Vector3(0, Size - 0.76f, 0)).transform);
+
+        var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{Root}/Prefabs/TNT Box.prefab");
+        Object.DestroyImmediate(go);
+        return prefab.GetComponent<Tnt>();
+    }
+
     static Tnt BuildTntPrefab()
     {
         var go = new GameObject("TNT");
@@ -858,32 +934,7 @@ public static partial class AnimeSceneBuilder
             Part("TNT", vis, letters, tntInk, turn * new Vector3(0, 0.38f, -0.322f), new Vector3(0, side * 60, 0), new Vector3(1.05f, 1.2f, 1));
         }
 
-        Part("Fuse", vis, M("TntFuse", () => MeshKit.Tube(new[] { new Vector3(0, 0.74f, 0), new Vector3(0.03f, 0.87f, 0.02f), new Vector3(0.12f, 0.93f, -0.02f), new Vector3(0.19f, 1.0f, -0.06f) }, new[] { 0.02f, 0.018f, 0.018f, 0.016f }, 8)), rope);
-        var tip = Empty("Sparks", vis, new Vector3(0.195f, 1.02f, -0.065f));
-        var ps = tip.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        var main = ps.main;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 2.4f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.09f);
-        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.4f), new Color(1f, 0.45f, 0.12f));
-        main.gravityModifier = 0.35f;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 40;
-        var emission = ps.emission;
-        emission.rateOverTime = 45;
-        var shape = ps.shape;
-        shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = 0.01f;
-        var size = ps.sizeOverLifetime;
-        size.enabled = true;
-        size.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, 1, 1, 0));
-        var r = ps.GetComponent<ParticleSystemRenderer>();
-        r.sharedMaterial = fxGlow;
-        r.renderMode = ParticleSystemRenderMode.Stretch;
-        r.velocityScale = 0.05f;
-        r.lengthScale = 1.2f;
-        NoShadow(Part("Ember", vis, Ball(), lanternGlow, tip.transform.localPosition, default, Vector3.one * 0.028f));
+        BurningFuse(vis);
 
         var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{Root}/Prefabs/TNT.prefab");
         Object.DestroyImmediate(go);

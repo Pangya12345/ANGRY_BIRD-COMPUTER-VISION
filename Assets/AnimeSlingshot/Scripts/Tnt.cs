@@ -1,6 +1,6 @@
 using UnityEngine;
 
-/// <summary>A hidden bundle of dynamite. Any bird hit, hard knock or nearby blast sets it off.</summary>
+/// <summary>A bundle of dynamite, or a crate full of it. Any bird hit, hard knock or nearby blast sets it off; the crate also explodes when it falls to the ground.</summary>
 [RequireComponent(typeof(Rigidbody))]
 public class Tnt : MonoBehaviour
 {
@@ -8,6 +8,8 @@ public class Tnt : MonoBehaviour
     [Tooltip("Multiplies throw speed and how far out blocks shatter, compared with a bird's own blast.")]
     public float power = 1.05f;
     public float triggerImpulse = 14f;
+    [Tooltip("Goes off on touching the ground, or on landing on anything after a fall.")]
+    public bool explodesOnLanding;
     public int score = 500;
     public Transform visual;
 
@@ -21,7 +23,8 @@ public class Tnt : MonoBehaviour
         if (Time.timeSinceLevelLoad < Destructible.SettleTime) return;
         Rigidbody other = c.rigidbody;
         bool bird = other && other.TryGetComponent(out Bird _);
-        if (bird || c.impulse.magnitude > triggerImpulse) Light(0.03f);
+        bool landed = explodesOnLanding && (!other || c.relativeVelocity.magnitude > 4.5f); // only the ground has no rigidbody
+        if (bird || landed || c.impulse.magnitude > triggerImpulse) Light(0.03f);
     }
 
     /// <summary>Starts the (very short) fuse, so a chain of bombs ripples instead of going off in one frame.</summary>

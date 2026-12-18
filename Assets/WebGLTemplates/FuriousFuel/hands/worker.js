@@ -1,6 +1,6 @@
-// Finds hands or a body in camera pictures, off the main thread so the game keeps its frame rate.
-// Started twice by hands.js: once for the hands, once for the body (shoulders, elbows, wrists).
-// MediaPipe (Apache 2.0, see LICENSE-mediapipe.txt) and its models are served with the game: nothing is sent anywhere.
+// Finds the hand in camera pictures, off the main thread so the game keeps its frame rate.
+// hands.js starts two of these where the processor has room.
+// MediaPipe (Apache 2.0, see LICENSE-mediapipe.txt) and its model are served with the game: nothing is sent anywhere.
 "use strict";
 var exports = {}, module = { exports: exports };
 
@@ -21,18 +21,18 @@ OffscreenCanvas.prototype.getContext = function (kind, options) {
 };
 
 importScripts("vision_bundle.js");
-const { HandLandmarker, PoseLandmarker } = module.exports.HandLandmarker ? module.exports : exports;
+const { HandLandmarker } = module.exports.HandLandmarker ? module.exports : exports;
 
-let finder = null, body = false, buffer = null, level = 0.5, lift = null, lifted = 1, canvas = null;
+let finder = null, buffer = null, level = 0.5, lift = null, lifted = 1, canvas = null;
 
-async function load(kind) {
-  body = kind === "body";
+async function load() {
   const at = (name) => new URL(name, location).href;
   const files = { wasmLoaderPath: at("vision_wasm_internal.js"), wasmBinaryPath: at("vision_wasm_internal.wasm") };
-  const options = { baseOptions: { modelAssetPath: at(body ? "pose_landmarker_lite.task" : "hand_landmarker.task"), delegate: "CPU" }, runningMode: "VIDEO" };
-  finder = body
-    ? await PoseLandmarker.createFromOptions(files, { ...options, numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 })
-    : await HandLandmarker.createFromOptions(files, { ...options, numHands: 2, minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+  finder = await HandLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: at("hand_landmarker.task"), delegate: "CPU" }, runningMode: "VIDEO",
+    numHands: 1, // looking for a second one in every picture would take twice as long
+    minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.4,
+  });
   finder.detectForVideo(new ImageData(320, 180), 1); // so that the first real picture is not the slow one
 }
 
@@ -66,27 +66,41 @@ function brighten() {
   for (let i = 0; i < buffer.length; i += 4) { buffer[i] = lift[buffer[i]]; buffer[i + 1] = lift[buffer[i + 1]]; buffer[i + 2] = lift[buffer[i + 2]]; }
 }
 
+/** The small mirrored picture for the game's camera panel. Made here, so the game itself spends no time on it. */
+function small(w) {
+  const h = Math.max(2, Math.round(w * height / width / 2) * 2), from = new Uint32Array(buffer.buffer), to = new Uint32Array(w * h), across = new Int32Array(w);
+  for (let x = 0; x < w; x++) across[x] = Math.min(width - 2, Math.floor((w - 1 - x + 0.5) * width / w));
+  for (let y = 0, i = 0; y < h; y++) {
+    const row = Math.min(height - 2, Math.floor((y + 0.5) * height / h)) * width;
+    for (let x = 0; x < w; x++, i++) { // the mean of two neighbours, for softer edges
+      const at = row + across[x];
+      to[i] = ((from[at] >>> 1) & 0x7f7f7f7f) + ((from[at + width + 1] >>> 1) & 0x7f7f7f7f) | 0xff000000;
+    }
+  }
+  return { pixels: new Uint8ClampedArray(to.buffer), w, h };
+}
+
 onmessage = async ({ data }) => {
   if (data.load) {
-    try { await load(data.load); postMessage({ ready: true }); }
+    try { await load(); postMessage({ ready: true }); }
     catch (error) { console.warn("Camera tracking is not available:", error); postMessage({ failed: true }); }
     return;
   }
   const began = performance.now();
-  let image = [], world = [], seen = [];
+  let image = [], world = [], view = null;
   try {
     await grab(data.frame);
     brighten();
+    view = small(data.view);
     pixels = buffer;
     const found = finder.detectForVideo(new ImageData(buffer, width, height), data.stamp);
     // Mirrored, so that moving your hand to your right aims right.
     image = found.landmarks.map((list) => list.map((p) => [1 - p.x, p.y, p.z]));
     world = found.worldLandmarks.map((list) => list.map((p) => [-p.x, p.y, p.z]));
-    if (body) seen = found.landmarks.map((list) => list.map((p) => p.visibility));
   } catch (error) {
     console.warn("Camera tracking skipped a picture:", error);
   }
   pixels = null;
   data.frame.close();
-  postMessage({ image, world, seen, level, taken: data.taken, aspect: width / Math.max(1, height), cost: performance.now() - began });
+  postMessage({ image, world, level, view, taken: data.taken, aspect: width / Math.max(1, height), cost: performance.now() - began }, view ? [view.pixels.buffer] : []);
 };

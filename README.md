@@ -8,10 +8,11 @@ Nothing to install. Press **ON** in the camera window to play with your hands: t
 
 | | |
 |---|---|
-| Aim | Point with the tip of your finger |
-| Pull | Close your hand and pull your elbow back: the further, the harder the shot. The line in the camera picture turns from red to green when you are ready (mouse: hold and drag down) |
-| Shoot | Open your hand (mouse: let go) |
-| Use a bird's power | Close your hand, click or press Space while it flies |
+| Aim | Move your open hand (mouse: move) |
+| Lock the target | Make a fist: the target turns from white to green (mouse: click) |
+| Power | Open your hand and pull it back: the further from the screen, the harder the shot. The line in the camera picture turns from red to green when you are ready (mouse: pull down) |
+| Shoot | Make a fist again (mouse: click) |
+| Use a bird's power | Make a fist, click or press Space while it flies |
 
 Four levels, each harder than the one before, and five birds: Robin, Gale (whirlwind), Fuse (bomb), Trio (splits into three) and Rocky (boulder).
 

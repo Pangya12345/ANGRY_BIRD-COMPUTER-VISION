@@ -11,6 +11,8 @@ public class IrisWipe : MaskableGraphic
     static IrisWipe instance;
 
     Action then;
+    Func<bool> ready;
+    Text waiting;
     float clock = -1f, open = 1f;
     bool closing;
 
@@ -19,8 +21,8 @@ public class IrisWipe : MaskableGraphic
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => instance = null;
 
-    /// <summary>Closes the circle, runs the action, and opens again. A second call while closing is ignored.</summary>
-    public static void Play(Action action)
+    /// <summary>Closes the circle, waits until everything is ready, runs the action, and opens again. A second call while closing is ignored.</summary>
+    public static void Play(Action action, Func<bool> ready = null)
     {
         if (Busy) return;
         if (!instance)
@@ -41,6 +43,7 @@ public class IrisWipe : MaskableGraphic
             rt.offsetMin = rt.offsetMax = Vector2.zero;
         }
         instance.then = action;
+        instance.ready = ready;
         instance.closing = true;
         instance.clock = 0f;
         instance.enabled = true;
@@ -56,6 +59,9 @@ public class IrisWipe : MaskableGraphic
             open = 1 - t * t * (3 - 2 * t);
             if (clock >= CloseTime + HoldTime)
             {
+                bool wait = ready != null && !ready();
+                ShowWaiting(wait && clock > CloseTime + 0.5f);
+                if (wait) { SetVerticesDirty(); return; }
                 closing = false;
                 clock = 0f;
                 Action action = then;
@@ -70,6 +76,24 @@ public class IrisWipe : MaskableGraphic
             if (t >= 1) { clock = -1f; open = 1f; enabled = false; }
         }
         SetVerticesDirty();
+    }
+
+    void ShowWaiting(bool on)
+    {
+        if (on && !waiting)
+        {
+            var rt = new GameObject("Waiting", typeof(RectTransform)).GetComponent<RectTransform>();
+            rt.SetParent(transform, false);
+            waiting = rt.gameObject.AddComponent<Text>();
+            waiting.font = GameModes.Instance.openLabel.font;
+            waiting.fontSize = Mathf.Max(18, Screen.height / 22);
+            waiting.alignment = TextAnchor.MiddleCenter;
+            waiting.horizontalOverflow = HorizontalWrapMode.Overflow;
+            waiting.verticalOverflow = VerticalWrapMode.Overflow;
+            waiting.raycastTarget = false;
+            waiting.text = "GETTING THE LEVEL...";
+        }
+        if (waiting) waiting.enabled = on;
     }
 
     protected override void OnPopulateMesh(VertexHelper vh)

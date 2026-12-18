@@ -19,8 +19,6 @@ public class GameModes : MonoBehaviour
         public GameObject stage;
         [Tooltip("Divided by a bird's strength, this gives how many of it the player gets.")]
         public float firepower = 4f;
-        [Tooltip("How much of the flight the dotted preview shows, in seconds.")]
-        public float previewSeconds = 5f;
         [Tooltip("Strongest sideways wind, in m/s^2. Rolled again for every bird.")]
         public float maxWind;
 
@@ -56,7 +54,7 @@ public class GameModes : MonoBehaviour
     public Button openButton;
     [Tooltip("In-game HUD, faded out while the menu is open.")]
     public CanvasGroup[] hud;
-    public Text openLabel;
+    public Text openLabel, menuHint;
     public Button restartButton, newBirdButton;
     public SlingshotController slingshot;
 
@@ -168,7 +166,7 @@ public class GameModes : MonoBehaviour
         foreach (var g in hud)
         {
             g.alpha = Mathf.MoveTowards(g.alpha, MenuOpen ? 0 : 1, Time.unscaledDeltaTime * 5);
-            g.blocksRaycasts = !MenuOpen;
+            g.blocksRaycasts = !MenuOpen && !slingshot.AboutToFire; // a button under the pulled-back mouse must not catch the shot
         }
     }
 
@@ -233,6 +231,6 @@ public class GameModes : MonoBehaviour
         {
             Time.timeScale = 1f;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-        });
+        }, () => MeshStore.Ready(current));
     }
 }
