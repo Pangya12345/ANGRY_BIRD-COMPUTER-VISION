@@ -1,0 +1,7 @@
+.venv/
+.pack/
+app/
+__pycache__/
+settings.json
+tracker.log*
+models/*.part

@@ -1,0 +1,203 @@
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>Power gauge, score, target counter, input badge, speed lines and onomatopoeia pop-ups.</summary>
+public class GameHUD : MonoBehaviour
+{
+    class Pop { public RectTransform rect; public Text text; public Vector3 world; public float age, size, tilt; }
+
+    public static GameHUD Instance { get; private set; }
+
+    public ArcGauge gauge;
+    public SpeedLines speedLines;
+    public Text powerText, scoreText, targetText, birdText, inputText, hintText, bannerText, tapText, windText;
+    public RectTransform popupLayer;
+    [Tooltip("Crosshair on the fort, and the ring around it that lights up when the pull is strong enough.")]
+    public RectTransform reticle;
+    public Graphic reticleRing, reticleCross;
+
+    public int BirdsLeft => GameModes.Instance.slingshot.BirdsLeft;
+    public bool StageClear => targets > 0 && down >= targets;
+
+    const float PopLife = 1.15f;
+    static readonly Color Ink = new Color(0.16f, 0.05f, 0.14f, 1f);
+    static readonly Color[] PopColors = { new Color(1f, 0.85f, 0.15f), new Color(1f, 0.42f, 0.2f), new Color(0.35f, 0.95f, 1f), new Color(1f, 0.45f, 0.75f) };
+
+    readonly List<Pop> pops = new List<Pop>();
+    Font font;
+    int score, targets, down;
+    float shownPull, shownScore, lastSmallPop = -9f, bannerAge;
+
+    void Awake()
+    {
+        Instance = this;
+        font = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Helvetica Neue", "Arial" }, 64); // sharper than the built-in font
+        foreach (var t in GetComponentsInChildren<Text>(true)) t.font = font;
+        bannerText.gameObject.SetActive(false);
+        tapText.gameObject.SetActive(false);
+        RefreshLabels();
+    }
+
+    public void RegisterTarget() { targets++; RefreshLabels(); }
+    public void AddScore(int points) => score += points;
+
+    public void TargetDown()
+    {
+        down++;
+        AddScore(1000);
+        RefreshLabels();
+        if (StageClear) ShowBanner("STAGE CLEAR!", new Color(1f, 0.86f, 0.3f));
+    }
+
+    public void ShowBanner(string message, Color color)
+    {
+        bannerText.text = message;
+        bannerText.color = color;
+        bannerAge = 0f;
+        bannerText.gameObject.SetActive(true);
+    }
+
+    public void SetWind(float wind)
+    {
+        windText.gameObject.SetActive(Mathf.Abs(wind) > 0.05f);
+        string arrows = new string(wind < 0 ? '←' : '→', Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(wind)), 1, 4));
+        windText.text = $"WIND  {arrows}  " + Mathf.Abs(wind).ToString("0.0", CultureInfo.InvariantCulture); // same digits on every computer
+    }
+
+    public void OnLaunch(float power)
+    {
+        speedLines.Burst(Mathf.Lerp(0.4f, 1f, power));
+        hintText.gameObject.SetActive(false);
+        RefreshLabels();
+    }
+
+    public void SetPower(float pull, bool holding, bool webcam)
+    {
+        shownPull = pull;
+        gauge.SetValue(pull, holding);
+        powerText.text = Mathf.RoundToInt(pull * 100) + "%";
+        powerText.color = Color.Lerp(Color.white, new Color(1f, 0.75f, 0.2f), pull);
+        inputText.text = webcam ? "● WEBCAM" : "● MOUSE";
+        inputText.color = webcam ? new Color(0.45f, 1f, 0.6f) : new Color(1f, 0.9f, 0.6f);
+    }
+
+    /// <summary>Puts the crosshair on a point of the fort. It turns gold once the pull is strong enough to get there.</summary>
+    public void SetAim(Vector3 world, bool visible, bool reaches)
+    {
+        Camera cam = Camera.main;
+        visible &= cam;
+        if (reticle.gameObject.activeSelf != visible) reticle.gameObject.SetActive(visible);
+        if (!visible) return;
+        Vector3 at = cam.WorldToScreenPoint(world);
+        reticle.position = new Vector3(at.x, at.y, 0);
+        float size = Mathf.Lerp(1.25f, 0.85f, shownPull);
+        reticle.localScale = Vector3.one * (reaches ? size * (1 + 0.05f * Mathf.Sin(Time.unscaledTime * 12f)) : size);
+        reticleRing.transform.localRotation = Quaternion.Euler(0, 0, Time.unscaledTime * 25f + shownPull * 120f);
+        reticleRing.color = reticleCross.color = Color.Lerp(reticleRing.color, reaches ? new Color(1f, 0.85f, 0.25f) : Color.white, 0.25f);
+    }
+
+    /// <summary>In-flight reminder of the bird's unused power; null hides it.</summary>
+    public void SetPowerPrompt(Bird bird)
+    {
+        if (tapText.gameObject.activeSelf != bird) tapText.gameObject.SetActive(bird);
+        if (!bird) return;
+        tapText.text = $"PINCH / CLICK:  {bird.powerName}!";
+        tapText.color = Color.Lerp(bird.color, Color.white, 0.4f);
+        tapText.transform.localScale = Vector3.one * (1 + 0.06f * Mathf.Sin(Time.unscaledTime * 16f));
+    }
+
+    void RefreshLabels()
+    {
+        targetText.text = $"<size=27>{GameModes.Instance.Current.enemy}</size>  {down}/{targets}";
+        birdText.text = $"BIRDS LEFT  {BirdsLeft}";
+    }
+
+    public void Popup(string message, Vector3 world, float power)
+    {
+        // Small pops are throttled so a collapse does not fill the screen with text.
+        if (power < 0.9f)
+        {
+            if (Time.unscaledTime - lastSmallPop < 0.35f) return;
+            lastSmallPop = Time.unscaledTime;
+        }
+        else if (power <= 1f)
+        {
+            // One word at a time when a blast takes out several targets together.
+            foreach (Pop p in pops) if (p.size > 0.9f && p.age < 0.45f) return;
+        }
+        else
+        {
+            foreach (Pop p in pops) Destroy(p.rect.gameObject);
+            pops.Clear();
+        }
+        var go = new GameObject("Pop", typeof(RectTransform));
+        go.transform.SetParent(popupLayer, false);
+        var text = go.AddComponent<Text>();
+        text.font = font;
+        text.text = message;
+        text.fontSize = 96;
+        text.fontStyle = FontStyle.BoldAndItalic;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+        text.raycastTarget = false;
+        text.color = PopColors[Random.Range(0, PopColors.Length)];
+        AddInk(go, 5f);
+        pops.Add(new Pop
+        {
+            rect = (RectTransform)go.transform, text = text, world = world,
+            size = Mathf.Lerp(0.5f, 1.05f, power), tilt = Random.Range(-14f, 14f)
+        });
+    }
+
+    public static void AddInk(GameObject go, float width)
+    {
+        var ink = go.AddComponent<Outline>();
+        ink.effectColor = Ink;
+        ink.effectDistance = new Vector2(width, -width);
+        var shadow = go.AddComponent<Shadow>();
+        shadow.effectColor = Ink;
+        shadow.effectDistance = new Vector2(width * 1.2f, -width * 1.6f);
+    }
+
+    void LateUpdate()
+    {
+        shownScore = Mathf.Lerp(shownScore, score, 1 - Mathf.Exp(-9f * Time.unscaledDeltaTime));
+        if (score - shownScore < 1f) shownScore = score;
+        scoreText.text = Mathf.RoundToInt(shownScore).ToString("N0", CultureInfo.InvariantCulture);
+
+        if (bannerText.gameObject.activeSelf)
+        {
+            bannerAge += Time.unscaledDeltaTime;
+            bannerText.transform.localScale = Vector3.one * (Bounce(bannerAge / 0.5f) * (1 + Mathf.Sin(bannerAge * 4f) * 0.02f));
+        }
+
+        var cam = Camera.main;
+        if (!cam) return;
+        for (int i = pops.Count - 1; i >= 0; i--)
+        {
+            Pop p = pops[i];
+            p.age += Time.unscaledDeltaTime;
+            if (p.age > PopLife) { Destroy(p.rect.gameObject); pops.RemoveAt(i); continue; }
+            Vector3 sp = cam.WorldToScreenPoint(p.world + Vector3.up * (p.age * 1.2f));
+            p.text.enabled = sp.z > 0;
+            p.rect.position = new Vector3(
+                Mathf.Clamp(sp.x, Screen.width * 0.25f, Screen.width * 0.75f),
+                Mathf.Clamp(sp.y, Screen.height * 0.2f, Screen.height * 0.82f), 0);
+            p.rect.localScale = Vector3.one * (Bounce(p.age / 0.28f) * p.size);
+            p.rect.localRotation = Quaternion.Euler(0, 0, p.tilt);
+            Color c = p.text.color;
+            c.a = Mathf.Clamp01((PopLife - p.age) / 0.3f);
+            p.text.color = c;
+        }
+    }
+
+    /// <summary>Eases 0 to 1 with an overshoot.</summary>
+    static float Bounce(float t)
+    {
+        t = Mathf.Clamp01(t) - 1;
+        return 1 + 2.7f * t * t * t + 1.7f * t * t;
+    }
+}
