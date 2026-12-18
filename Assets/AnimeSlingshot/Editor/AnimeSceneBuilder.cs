@@ -693,45 +693,51 @@ public static partial class AnimeSceneBuilder
         }
 
         // Each level adds heavier stone, more cover and tougher targets to the one before.
-        Transform easy = Stage("Stage Easy - Cherry Blossoms", 1.1f, 1.2f, 14f);
+        Transform easy = Stage("Stage Easy - Cherry Blossoms", 1.8f, 2.4f, 21f);
         BuildTower(easy);
-        BuildWall(easy, 3, 1, -4f);
+        BuildWall(easy, 5, 3, -4f);
+        Shield(easy, 0, 3.42f, -2.05f, 2.2f, 0.9f);
+        Shield(easy, 0, 6.72f, -1.08f, 2f, 0.6f, 0.28f);
         var crate = Vector3.one * 1.1f;
         Block(easy, plank, Destructible.Kind.Wood, crate, -6.2f, 0, -1.6f);
         Block(easy, honey, Destructible.Kind.Wood, crate, -7.35f, 0, -1.5f);
         Block(easy, honey, Destructible.Kind.Wood, crate, 6f, 0, -1.2f);
-        Block(easy, crystal, Destructible.Kind.Glass, Vector3.one * 0.8f, 6f, 1.1f, -1.2f);
-        Rocks(easy, (-4.3f, -4.6f, 1.5f), (4.2f, -4.2f, 1.7f));
+        Rocks(easy, (-5.2f, -4.6f, 1.6f), (5.2f, -4.4f, 1.7f), (0.2f, -6.2f, 1.2f));
         Target(easy, 0, 0, -1.3f);
         Target(easy, 0, 3.42f, -0.5f);
         Target(easy, 0, 6.72f, 0);
-        Target(easy, -6.2f, 1.1f, -1.6f);
-        Bombs(easy, 2);
+        Target(easy, -6.2f, 1.1f, -1.4f);
+        Shield(easy, -6.2f, 1.1f, -2.02f, 1f, 0.9f, 0.2f);
+        Target(easy, 6f, 1.1f, -1f);
+        Shield(easy, 6f, 1.1f, -1.62f, 1f, 0.9f, 0.2f);
+        Bombs(easy, 1);
 
         enemy = boneca;
-        Transform normal = Stage("Stage Normal - Night", 1.5f, 2f, 18f);
+        Transform normal = Stage("Stage Normal - Night", 2f, 2.8f, 23f);
         BuildTower(normal);
-        BuildWall(normal, 5, 2, -4f);
-        Shield(normal, 0, 3.42f, -2.05f, 2.2f, 0.9f);
+        BuildWall(normal, 6, 3, -4f);
+        Shield(normal, 0, 3.42f, -2.05f, 2.6f, 1.2f);
+        Shield(normal, 0, 6.72f, -1.08f, 2f, 0.8f, 0.28f);
         Rocks(normal, (-5.2f, -4.3f, 1.9f), (5.2f, -4.5f, 1.8f), (0.2f, -6.2f, 1.3f));
         Target(normal, 0, 0, -1.3f);
         Target(normal, 0, 3.42f, -0.5f);
         Target(normal, 0, 6.72f, 0);
         foreach (int side in new[] { -1, 1 })
         {
-            float top = BuildTurret(normal, side * 7.2f, 3, false);
+            float top = BuildTurret(normal, side * 7.2f, 3, true);
             Target(normal, side * 7.2f, top, -0.45f);
-            Shield(normal, side * 7.2f, top, -1.48f, 2f, 0.8f);
+            Shield(normal, side * 7.2f, top, -1.5f, 1.5f, 1.1f);
         }
-        Bombs(normal, 2);
+        Target(normal, -3.2f, 0, -6.5f, 1.9f);
+        Bombs(normal, 1);
 
         enemy = patapim;
-        Transform hard = Stage("Stage Hard - Snow Mountain", 2f, 3f, 23f);
+        Transform hard = Stage("Stage Hard - Snow Mountain", 2.4f, 3.8f, 27f);
         hard.localPosition += Vector3.up * MesaHeight;
         BuildTower(hard);
         BuildWall(hard, 7, 3, -4f);
-        Shield(hard, 0, 3.42f, -2.05f, 2.6f, 1.2f);
-        Shield(hard, 0, 6.72f, -1.08f, 2f, 0.7f, 0.28f);
+        Shield(hard, 0, 3.42f, -2.05f, 2.8f, 1.3f, 0.35f, iron);
+        Shield(hard, 0, 6.72f, -1.08f, 2.1f, 0.9f, 0.28f, iron);
         Rocks(hard, (-6.9f, -4.4f, 2.3f), (6.8f, -4.6f, 2.2f), (-3.4f, -8.1f, 1.3f), (3f, -9.2f, 1.35f));
         Target(hard, 0, 0, -1.3f);
         Target(hard, 0, 3.42f, -0.5f);
@@ -744,13 +750,13 @@ public static partial class AnimeSceneBuilder
         }
         Target(hard, -3.2f, 0, -6.5f, 2.2f);
         Target(hard, 3.2f, 0, -7.6f, 2.2f);
-        Bombs(hard, 2);
+        Bombs(hard, 1);
 
         // The beach fort is the same carpentry in driftwood, coral stone and palm thatch, armoured with iron.
         var inlandSet = (honey, plank, darkWood, stone, roof);
         (honey, plank, darkWood, stone, roof) = (bamboo, driftwood, wetWood, coralStone, thatch);
         enemy = tralalero;
-        Transform beach = Stage("Stage Expert - Tropical Beach", 2.5f, 4.2f, 28f);
+        Transform beach = Stage("Stage Expert - Tropical Beach", 3f, 5f, 34f);
         BuildTower(beach);
         BuildWall(beach, 6, 4, -3.9f);
         Shield(beach, 0, 3.42f, -2.05f, 3.2f, 1.35f, 0.35f, iron);
@@ -772,7 +778,7 @@ public static partial class AnimeSceneBuilder
         Target(beach, 0, 2.2f, -5.4f);
         Target(beach, -3.4f, 0, -7.2f, 2.4f);
         Target(beach, 3.4f, 0, -8.4f, 2.4f);
-        Bombs(beach, 2);
+        Bombs(beach, 1);
         (honey, plank, darkWood, stone, roof) = inlandSet;
 
         normal.gameObject.SetActive(false); // GameModes activates the chosen stage
@@ -1752,7 +1758,7 @@ public static partial class AnimeSceneBuilder
             ("HARD", "SNOW MOUNTAIN", "BRR BRR PATAPIM", "4CC3F0"),
             ("EXPERT", "TROPICAL BEACH", "TRALALERO TRALALA", "FF9A3C"),
         };
-        float[] firepower = { 2f, 2.5f, 3f, 3.9f }; // no wind: a locked target is where the bird goes
+        float[] firepower = { 1.4f, 1.9f, 2.6f, 2.6f }; // no wind: a locked target is where the bird goes
 
         Transform t = hud.transform;
         var gm = new GameObject("Game Modes").AddComponent<GameModes>();

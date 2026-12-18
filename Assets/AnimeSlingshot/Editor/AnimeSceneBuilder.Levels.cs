@@ -857,7 +857,7 @@ public static partial class AnimeSceneBuilder
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         var tnt = go.AddComponent<Tnt>();
         tnt.explodesOnLanding = true;
-        tnt.reach = 3.6f;
+        tnt.reach = 3f;
         Transform vis = tnt.visual = Empty("Visual", go.transform).transform;
 
         Part("Boards", vis, M("TntBoxBoards", () => MeshKit.Box(Vector3.one * (Size - 0.05f), 0.02f)), tntBoards, Vector3.up * Half);

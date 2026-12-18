@@ -4,7 +4,7 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody))]
 public class Tnt : MonoBehaviour
 {
-    public float reach = 3.2f;
+    public float reach = 2.7f;
     [Tooltip("Multiplies throw speed and how far out blocks shatter, compared with a bird's own blast.")]
     public float power = 1.05f;
     public float triggerImpulse = 14f;
