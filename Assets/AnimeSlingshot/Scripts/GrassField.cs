@@ -46,21 +46,23 @@ public class GrassField : MonoBehaviour
         if (!material) return;
 #if UNITY_WEBGL && !UNITY_EDITOR
         const float share = 0.6f; // browsers draw slower
+        float chunk = chunkSize * 2;
 #else
         const float share = 1f;
+        float chunk = chunkSize;
 #endif
         var rng = new System.Random(7);
         float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
 
-        for (float cx = area.xMin; cx < area.xMax; cx += chunkSize)
-        for (float cz = area.yMin; cz < area.yMax; cz += chunkSize)
+        for (float cx = area.xMin; cx < area.xMax; cx += chunk)
+        for (float cz = area.yMin; cz < area.yMax; cz += chunk)
         {
             vertices.Clear(); normals.Clear(); colors.Clear(); triangles.Clear();
             float density = bladesPerSquareMeter * Mathf.Lerp(1f, 0.45f, Mathf.InverseLerp(5f, 45f, cz));
-            int count = Mathf.RoundToInt(chunkSize * chunkSize * density * share);
+            int count = Mathf.RoundToInt(chunk * chunk * density * share);
             for (int i = 0; i < count; i++)
             {
-                float x = cx + R(0, chunkSize), z = cz + R(0, chunkSize);
+                float x = cx + R(0, chunk), z = cz + R(0, chunk);
                 if (AnimeLandscape.Dirt(x, z) > R(0.15f, 0.5f)) continue;
                 var p = new Vector3(x, AnimeLandscape.Height(x, z) - 0.03f, z);
                 float clump = Mathf.PerlinNoise(x * 0.4f, z * 0.4f);

@@ -31,7 +31,7 @@ public static partial class AnimeSceneBuilder
         root = Toon("PatapimRoot", Hex("8A6142"), 2f, Pattern(1, "4E3424", null, 2.6f));
         fur = Toon("PatapimFur", Hex("7A5440"), 2.2f, Pattern(1, "43291F", null, 3.4f));
         muzzle = Toon("PatapimFace", Hex("F0C298"), 2f, m => Shade(m, "C69A9C", "AC808A"));
-        leafCap = Toon("PatapimCap", Hex("4FA04C"), 2.2f, m => { m.SetFloat("_RimStrength", 0.8f); m.SetFloat("_Cull", 0); });
+        leafCap = Toon("PatapimCap", Hex("4FA04C"), 2.2f, m => m.SetFloat("_RimStrength", 0.8f));
 
         sharkSkin = Toon("TralaleroSkin", Color.white, 2.2f, m => { wet(m); Shade(m, "8F9CC4", "7482B0"); });
         sharkLid = Toon("TralaleroLid", Hex("5E7FA0"), 1.2f, m => Shade(m, "8F9CC4", "7482B0"));
@@ -929,7 +929,7 @@ public static partial class AnimeSceneBuilder
             Part("Trunk", t, meshes["PalmTrunk" + kind], palmBark);
             var top = new Vector3(1.4f * (0.8f + kind * 0.75f), 6.45f, 0);
             Part("Crown", t, meshes["PalmCrown" + kind], palmLeaf, top);
-            for (int i = 0; i < 4; i++) Part("Coconut", t, Ball(), coconut, top + Quaternion.Euler(0, i * 100 + 20, 0) * new Vector3(0, -0.2f - i % 2 * 0.12f, 0.23f), default, new Vector3(0.16f, 0.185f, 0.16f));
+            for (int i = 0; i < 4; i++) NoShadow(Part("Coconut", t, M("Nut", () => MeshKit.Sphere(1, 12, 8)), coconut, top + Quaternion.Euler(0, i * 100 + 20, 0) * new Vector3(0, -0.2f - i % 2 * 0.12f, 0.23f), default, new Vector3(0.16f, 0.185f, 0.16f)));
         }
         Palm(-8.2f, 9f, 1.05f, 12, 1); Palm(-9.6f, 11.5f, 0.85f, 150, 0); Palm(10.5f, 14f, 1.05f, 195, 1); Palm(-11.5f, 19f, 1.15f, -20, 2); Palm(-13.5f, 24f, 1.25f, 30, 1);
         Palm(12f, 26f, 1.05f, 160, 2); Palm(-12f, 33f, 1.2f, 5, 2); Palm(-10.5f, 40f, 1.25f, -60, 1); Palm(8.5f, 41f, 1.1f, 215, 0);
@@ -956,7 +956,7 @@ public static partial class AnimeSceneBuilder
         foreach (Vector4 p in new[] { new Vector4(27, 62, 0.8f, 0), new Vector4(31, 66, 1.25f, 1), new Vector4(-30, 88, 1.5f, 2), new Vector4(52, 110, 2.1f, 2) })
         {
             Part("Sea Stack", land, meshes["Spire" + (int)p.w], coralStone, new Vector3(p.x, 2.2f * p.z, p.y), new Vector3(3, p.x * 41, -4), Vector3.one * p.z);
-            Part("Stack Scrub", land, meshes["Crown1"], leaves[0], new Vector3(p.x, 8.6f * p.z, p.y), default, new Vector3(1, 0.6f, 1) * p.z);
+            Part("Stack Scrub", land, meshes["CrownFar1"], leaves[0], new Vector3(p.x, 8.6f * p.z, p.y), default, new Vector3(1, 0.6f, 1) * p.z);
         }
         for (int i = 0; i < 3; i++)
         {

@@ -8,10 +8,10 @@ Nothing to install. Press **ON** in the camera window to play with your hands: t
 
 | | |
 |---|---|
-| Aim | Point at the fort |
-| Pull | Pinch your fingers and pull back (mouse: hold and drag down) |
-| Shoot | Open your fingers (mouse: let go) |
-| Use a bird's power | Pinch, click or press Space while it flies |
+| Aim | Point with the tip of your finger |
+| Pull | Close your hand and pull your elbow back: the further, the harder the shot. The line in the camera picture turns from red to green when you are ready (mouse: hold and drag down) |
+| Shoot | Open your hand (mouse: let go) |
+| Use a bird's power | Close your hand, click or press Space while it flies |
 
 Four levels, each harder than the one before, and five birds: Robin, Gale (whirlwind), Fuse (bomb), Trio (splits into three) and Rocky (boulder).
 

@@ -32,12 +32,7 @@ Shader "AnimeSlingshot/FX"
             struct V { float4 cs : SV_POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; };
             V vert(A i) { V o; o.cs = TransformObjectToHClip(i.pos.xyz); o.uv = i.uv; o.col = i.col; return o; }
 
-            float Hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
-            float Noise(float2 p)
-            {
-                float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
-                return lerp(lerp(Hash(i), Hash(i + float2(1,0)), f.x), lerp(Hash(i + float2(0,1)), Hash(i + 1), f.x), f.y);
-            }
+            #include "AnimeNoise.hlsl"
 
             half4 frag(V i) : SV_Target
             {

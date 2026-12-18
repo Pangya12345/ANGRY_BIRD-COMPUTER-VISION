@@ -50,12 +50,7 @@ Shader "AnimeSlingshot/Sea"
                 return o;
             }
 
-            float Hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
-            float Noise(float2 p)
-            {
-                float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
-                return lerp(lerp(Hash(i), Hash(i + float2(1,0)), f.x), lerp(Hash(i + float2(0,1)), Hash(i + 1), f.x), f.y);
-            }
+            #include "AnimeNoise.hlsl"
             float Ripple(float2 p)
             {
                 float t = _Time.y;

@@ -18,6 +18,8 @@ public partial class TrackerLink : MonoBehaviour
         public bool tracked = true; // stays true when a sender omits the field
         public string status = "ok";
         public string style = "";
+        public bool ready;
+        public string hint = "";
         public int fps;
     }
 
@@ -33,6 +35,10 @@ public partial class TrackerLink : MonoBehaviour
     /// <summary>"bow", "hands" or "solo": how the player is controlling the sling.</summary>
     public string Style { get; private set; } = "";
     public int Fps { get; private set; }
+    /// <summary>The player is in the right position to shoot: opening the hand now sends the bird to the target.</summary>
+    public bool Ready { get; private set; }
+    /// <summary>The player's next step, in words.</summary>
+    public string Hint { get; private set; } = "";
     public bool Enabled { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -59,6 +65,8 @@ public partial class TrackerLink : MonoBehaviour
         lastPacket = Time.realtimeSinceStartup;
         Style = p.style ?? "";
         Fps = p.fps;
+        Ready = p.ready && p.tracked;
+        Hint = p.tracked ? p.hint ?? "" : "";
         State = p.status switch
         {
             "no_camera" => CameraState.NoCamera,

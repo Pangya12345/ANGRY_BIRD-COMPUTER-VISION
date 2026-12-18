@@ -57,8 +57,7 @@ SkinnedMeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: d9f66708077cb264e8d175f4d5f72150, type: 2}
-  - {fileID: 2100000, guid: 3ad63e8e59f8a3245bdb980eb649463b, type: 2}
+  - {fileID: 2100000, guid: 044d1e8f8084dc243a0bd4b177d130fa, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -444,13 +443,7 @@ SkinnedMeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 4374fa7fe413ef544b5c344a72a10bc9, type: 2}
-  - {fileID: 2100000, guid: d9f66708077cb264e8d175f4d5f72150, type: 2}
-  - {fileID: 2100000, guid: a56feb1d5d2296d42a9248aa6ed62466, type: 2}
-  - {fileID: 2100000, guid: a6eaa2594669f0d48a27bcba258f9d95, type: 2}
-  - {fileID: 2100000, guid: c5407dfe47eb26443b72254d3e4a0760, type: 2}
-  - {fileID: 2100000, guid: 3ad63e8e59f8a3245bdb980eb649463b, type: 2}
-  - {fileID: 2100000, guid: 72efb93a8599749409b04e33b24ae58e, type: 2}
+  - {fileID: 2100000, guid: 044d1e8f8084dc243a0bd4b177d130fa, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -979,17 +972,8 @@ SkinnedMeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9dd85a8f56c5c1f438eb227f28a5392c, type: 2}
-  - {fileID: 2100000, guid: 6f8127e22ef926241acc797321017fe0, type: 2}
-  - {fileID: 2100000, guid: 9d032e96cf1a2a94cbb5dc70bc2314b7, type: 2}
-  - {fileID: 2100000, guid: d9f66708077cb264e8d175f4d5f72150, type: 2}
-  - {fileID: 2100000, guid: 3597cc22bba2be74daca0e44ab6c29fa, type: 2}
-  - {fileID: 2100000, guid: 0e87f5492c81f934798a9d26ec37a737, type: 2}
+  - {fileID: 2100000, guid: 044d1e8f8084dc243a0bd4b177d130fa, type: 2}
   - {fileID: 2100000, guid: df9003a579eec554c9ad5dc3ee3df9d7, type: 2}
-  - {fileID: 2100000, guid: a6eaa2594669f0d48a27bcba258f9d95, type: 2}
-  - {fileID: 2100000, guid: 251506d40711e384496b610011abfda5, type: 2}
-  - {fileID: 2100000, guid: 3ad63e8e59f8a3245bdb980eb649463b, type: 2}
-  - {fileID: 2100000, guid: 0e199a55c5c2ae943b856edf5aed4850, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

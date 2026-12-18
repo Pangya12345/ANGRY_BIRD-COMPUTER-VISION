@@ -6,12 +6,13 @@ public class CameraPanel : MonoBehaviour
 {
     public RawImage picture;
     public AspectRatioFitter shape;
-    public Text message, caption;
+    public Text message, caption, hint;
     public Image light;
     public Button actionButton, centerButton, switchButton;
     public Text actionLabel;
 
     static readonly Color Good = new Color(0.45f, 1f, 0.6f), Waiting = new Color(1f, 0.85f, 0.35f), Bad = new Color(1f, 0.5f, 0.45f);
+    static readonly Color Right = new Color(0.3f, 1f, 0.5f), Wrong = new Color(1f, 0.55f, 0.5f); // like the line in the picture
 
     void Awake()
     {
@@ -43,21 +44,22 @@ public class CameraPanel : MonoBehaviour
         message.text = text;
         message.color = color == Good ? Color.white : color;
         light.color = color * (color == Waiting ? 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * 6f) : 1f);
-        caption.text = link.State == TrackerLink.CameraState.Tracking ? StyleName(link.Style) + "   " + link.Fps + " fps" : "CAMERA";
+        bool tracking = link.State == TrackerLink.CameraState.Tracking;
+        caption.text = tracking ? "TRACKING" : "CAMERA";
+        hint.text = tracking ? link.Hint : "";
+        hint.color = link.Ready ? Right : Wrong;
         actionLabel.text = link.State == TrackerLink.CameraState.NotInstalled ? "SET UP" : link.Enabled ? "OFF" : "ON";
         bool live = link.Enabled && link.State >= TrackerLink.CameraState.NoHands || link.State == TrackerLink.CameraState.Dark;
         centerButton.gameObject.SetActive(live);
         switchButton.gameObject.SetActive(live || link.State == TrackerLink.CameraState.NoCamera);
     }
 
-    static string StyleName(string style) => style switch { "bow" => "BOW", "hands" => "TWO HANDS", "solo" => "ONE HAND", _ => "TRACKING" };
-
     static (string, Color) Describe(TrackerLink link)
     {
         switch (link.State)
         {
             case TrackerLink.CameraState.Tracking: return ("", Good);
-            case TrackerLink.CameraState.NoHands: return ("SHOW YOUR HANDS", Waiting);
+            case TrackerLink.CameraState.NoHands: return ("", Waiting); // the picture speaks for itself
             case TrackerLink.CameraState.Starting: return ("STARTING THE CAMERA...", Waiting);
             case TrackerLink.CameraState.Installing: return ("SETTING UP...\n<size=22>this takes a few minutes, once</size>", Waiting);
             case TrackerLink.CameraState.NotInstalled: return ("HAND CONTROL\n<size=22>press SET UP once (needs internet), or use the mouse</size>", Waiting);

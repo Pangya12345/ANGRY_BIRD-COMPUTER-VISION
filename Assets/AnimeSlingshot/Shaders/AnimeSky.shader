@@ -35,12 +35,7 @@ Shader "AnimeSlingshot/Sky"
             struct V { float4 cs : SV_POSITION; float3 dir : TEXCOORD0; };
             V vert(float4 p : POSITION) { V o; o.cs = TransformObjectToHClip(p.xyz); o.dir = p.xyz; return o; }
 
-            float Hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
-            float Noise(float2 p)
-            {
-                float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
-                return lerp(lerp(Hash(i), Hash(i + float2(1,0)), f.x), lerp(Hash(i + float2(0,1)), Hash(i + 1), f.x), f.y);
-            }
+            #include "AnimeNoise.hlsl"
             float Fbm(float2 p) { float s = 0, a = 0.5; for (int k = 0; k < 5; k++) { s += a * Noise(p); p = p * 2.07 + 13.1; a *= 0.5; } return s; }
 
             half4 frag(V i) : SV_Target

@@ -123,7 +123,7 @@ public static partial class AnimeSceneBuilder
         {
             var verts = new List<Vector3>(); var normals = new List<Vector3>(); var smooth = new List<Vector4>();
             var uvs = new List<Vector2>(); var colors = new List<Color>(); var weights = new List<BoneWeight>();
-            var tris = new Dictionary<Material, List<int>>();
+            var painter = new Painter();
             foreach (var f in filters)
             {
                 bool inPanic = f.transform.IsChildOf(p.panic), inKo = f.transform.IsChildOf(p.ko);
@@ -131,8 +131,8 @@ public static partial class AnimeSceneBuilder
                 Mesh m = f.sharedMesh;
                 Matrix4x4 to = p.vis.worldToLocalMatrix * f.transform.localToWorldMatrix, nm = to.inverse.transpose;
                 Chain chain = f.name == "Sweat" ? Rigid("Sweat") : f.name.Contains("@") ? Rigid(f.name.Substring(f.name.IndexOf('@') + 1)) : assign(f.name, to.MultiplyPoint3x4(m.bounds.center));
-                int start = verts.Count;
                 var mv = m.vertices; var mn = m.normals; var mt = m.tangents; var mu = m.uv; var mc = m.colors;
+                painter.Add(f.GetComponent<MeshRenderer>().sharedMaterial, m.triangles, verts.Count, mv.Length, to.determinant < 0);
                 for (int i = 0; i < mv.Length; i++)
                 {
                     Vector3 v = to.MultiplyPoint3x4(mv[i]);
@@ -143,16 +143,6 @@ public static partial class AnimeSceneBuilder
                     colors.Add(mc[i]);
                     var (a, b, k) = chain.Weigh(v);
                     weights.Add(new BoneWeight { boneIndex0 = p.order.IndexOf(chain.bones[a]), weight0 = 1 - k, boneIndex1 = p.order.IndexOf(chain.bones[b]), weight1 = k });
-                }
-                var mat = f.GetComponent<MeshRenderer>().sharedMaterial;
-                if (!tris.TryGetValue(mat, out var list)) tris[mat] = list = new List<int>();
-                int[] t = m.triangles;
-                bool mirrored = to.determinant < 0;
-                for (int i = 0; i < t.Length; i += 3)
-                {
-                    list.Add(start + t[i]);
-                    list.Add(start + t[mirrored ? i + 2 : i + 1]);
-                    list.Add(start + t[mirrored ? i + 1 : i + 2]);
                 }
             }
 
@@ -166,14 +156,11 @@ public static partial class AnimeSceneBuilder
             mesh.SetColors(colors);
             mesh.boneWeights = weights.ToArray();
             mesh.bindposes = poses;
-            mesh.subMeshCount = tris.Count;
-            int sub = 0;
-            foreach (var list in tris.Values) mesh.SetTriangles(list, sub++);
-            mesh.RecalculateBounds();
+            painter.Finish(mesh);
 
             var skin = Empty(group, p.vis).AddComponent<SkinnedMeshRenderer>();
             skin.sharedMesh = Save(mesh, $"{Root}/Meshes/{key}.asset");
-            skin.sharedMaterials = tris.Keys.ToArray();
+            skin.sharedMaterials = painter.triangles.Keys.ToArray();
             skin.bones = boneList;
             skin.rootBone = p.bones["Hips"];
             skin.localBounds = new Bounds(Vector3.up * 0.4f, Vector3.one * 3.4f);

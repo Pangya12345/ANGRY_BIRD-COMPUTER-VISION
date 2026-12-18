@@ -25,6 +25,7 @@ Shader "AnimeSlingshot/Toon"
         _OutlineWidth ("Outline Width", Range(0,8)) = 2
         _Wind ("Wind Strength", Float) = 0
         _FogAmount ("Haze Amount", Range(0,1)) = 1
+        [NoScaleOffset] _Palette ("Cast Palette", 2D) = "white" {}
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst", Float) = 0
         _ZWrite ("ZWrite", Float) = 1
@@ -46,19 +47,17 @@ Shader "AnimeSlingshot/Toon"
             float _SrcBlend, _DstBlend, _ZWrite, _Cull;
         CBUFFER_END
 
+        // With _PALETTE one material draws a whole character: each corner names a column of this table, made by AnimeSceneBuilder.Palette.cs.
+        Texture2D<float4> _Palette;
+        float4 FromPalette(float column, int row) { return _Palette.Load(int3(column + 0.5, row, 0)); }
+
         // Set by GameModes for the whole scene; unset (0) means no tint.
         float4 _StageTint;
         half3 StageTint() { return dot(_StageTint.rgb, 1) > 0 ? _StageTint.rgb : 1; }
         float4 _AmbientSky, _AmbientGround, _SunHaze, _HazeSun, _Mist; // _Mist: density, base height, falloff height
         float4 _BlastAt, _BlastColor; // set by AnimeVFX while an explosion lights the scene; w = reach
 
-        float Hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
-        float Noise(float2 p)
-        {
-            float2 i = floor(p), f = frac(p);
-            f = f * f * (3 - 2 * f);
-            return lerp(lerp(Hash(i), Hash(i + float2(1,0)), f.x), lerp(Hash(i + float2(0,1)), Hash(i + 1), f.x), f.y);
-        }
+        #include "AnimeNoise.hlsl"
         float Fbm(float2 p) { return Noise(p) * 0.55 + Noise(p * 2.1 + 7.3) * 0.3 + Noise(p * 4.3 + 1.7) * 0.15; }
 
         // Vertex colour alpha is "stiffness": 1 = rigid, 0 = sways fully.
@@ -71,15 +70,13 @@ Shader "AnimeSlingshot/Toon"
             return ws;
         }
 
-        float Hash3(float3 p) { p = frac(p * 0.3183099 + 0.1); p *= 17; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-        float Noise3(float3 p)
-        {
-            float3 i = floor(p), f = frac(p);
-            f = f * f * (3 - 2 * f);
-            return lerp(lerp(lerp(Hash3(i), Hash3(i + float3(1,0,0)), f.x), lerp(Hash3(i + float3(0,1,0)), Hash3(i + float3(1,1,0)), f.x), f.y),
-                        lerp(lerp(Hash3(i + float3(0,0,1)), Hash3(i + float3(1,0,1)), f.x), lerp(Hash3(i + float3(0,1,1)), Hash3(i + 1), f.x), f.y), f.z);
-        }
         float Fbm3(float3 p) { return Noise3(p) * 0.5 + Noise3(p * 2.03 + 5) * 0.28 + Noise3(p * 4.1 + 11) * 0.15 + Noise3(p * 8.3 + 3) * 0.07; }
+
+        #if defined(SHADER_API_GLES3) // browsers: the two broad layers carry the relief, the fine ones cost as much again
+        float ReliefNoise(float3 p) { return Noise3(p) * 0.6 + Noise3(p * 2.03 + 5) * 0.4; }
+        #else
+        float ReliefNoise(float3 p) { return Fbm3(p); }
+        #endif
 
         // Distance haze plus mist pooling in low ground; both glow toward the sun.
         half3 ApplyHaze(half3 c, float3 ws)
@@ -108,11 +105,25 @@ Shader "AnimeSlingshot/Toon"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma shader_feature_local _PALETTE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-            struct A { float4 pos : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float3 rest : TEXCOORD2; half4 col : COLOR; };
-            struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float3 os : TEXCOORD3; half4 col : COLOR; };
+            struct A
+            {
+                float4 pos : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float3 rest : TEXCOORD2; half4 col : COLOR;
+                #if _PALETTE
+                float2 column : TEXCOORD1;
+                #endif
+            };
+            struct V
+            {
+                float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float3 os : TEXCOORD3; half4 col : COLOR;
+                #if _PALETTE
+                nointerpolation float4 paint0 : TEXCOORD4; nointerpolation float4 paint1 : TEXCOORD5; nointerpolation float4 paint2 : TEXCOORD6;
+                nointerpolation float4 paint3 : TEXCOORD7; nointerpolation float4 paint4 : TEXCOORD8;
+                #endif
+            };
 
             V vert(A i)
             {
@@ -123,6 +134,13 @@ Shader "AnimeSlingshot/Toon"
                 o.n = TransformObjectToWorldNormal(i.n);
                 o.uv = i.uv;
                 o.col = i.col;
+                #if _PALETTE
+                o.paint0 = FromPalette(i.column.x, 0);
+                o.paint1 = FromPalette(i.column.x, 1);
+                o.paint2 = FromPalette(i.column.x, 2);
+                o.paint3 = FromPalette(i.column.x, 3);
+                o.paint4 = FromPalette(i.column.x, 4);
+                #endif
                 return o;
             }
 
@@ -139,8 +157,8 @@ Shader "AnimeSlingshot/Toon"
                 if (amp < 0.01) return n;
                 p *= scale;
                 const float e = 0.12;
-                float h = Fbm3(p);
-                float3 g = float3(Fbm3(p + float3(e,0,0)), Fbm3(p + float3(0,e,0)), Fbm3(p + float3(0,0,e))) - h;
+                float h = ReliefNoise(p);
+                float3 g = float3(ReliefNoise(p + float3(e,0,0)), ReliefNoise(p + float3(0,e,0)), ReliefNoise(p + float3(0,0,e))) - h;
                 if (_Pattern < 2.5) g = TransformObjectToWorldDir(g, false);
                 return normalize(n - (g - n * dot(g, n)) / e * amp);
             }
@@ -220,17 +238,24 @@ Shader "AnimeSlingshot/Toon"
                 float4 shadowAt = TransformWorldToShadowCoord(i.ws);
                 Light l = GetMainLight(shadowAt);
 
+                #if _PALETTE
+                half3 albedo = i.paint0.rgb * i.col.rgb, shadowTint = i.paint1.rgb, deepTint = i.paint2.rgb, rimTint = i.paint3.rgb, glow = i.paint4.rgb;
+                float threshold = i.paint0.a, softness = i.paint1.a, specStrength = i.paint2.a, specSize = i.paint3.a;
+                #else
                 half3 albedo = Paint(_BaseColor.rgb, i.uv, i.ws, i.os, n) * i.col.rgb;
+                half3 shadowTint = _ShadowColor.rgb, deepTint = _DeepShadowColor.rgb, rimTint = _RimColor.rgb * _RimStrength, glow = _EmissionColor.rgb;
+                float threshold = _Threshold, softness = _Softness, specStrength = _SpecStrength, specSize = _SpecSize;
                 n = Relief(n, i.os, i.ws, dist);
+                #endif
 
                 // Wrapped light with a soft shoulder instead of hard bands.
-                float soft = max(_Softness, 0.24);
+                float soft = max(softness, 0.24);
                 float h = dot(n, l.direction) * 0.5 + 0.5;
-                float lit = smoothstep(_Threshold - soft, _Threshold + soft, h) * l.shadowAttenuation;
+                float lit = smoothstep(threshold - soft, threshold + soft, h) * l.shadowAttenuation;
                 float deep = smoothstep(0.05, 0.55, h);
 
                 half3 sky = dot(_AmbientSky.rgb, 1) > 0 ? _AmbientSky.rgb : 1, earth = dot(_AmbientGround.rgb, 1) > 0 ? _AmbientGround.rgb : 1;
-                half3 shade = albedo * lerp(_DeepShadowColor.rgb, _ShadowColor.rgb, deep) * lerp(earth, sky, n.y * 0.5 + 0.5);
+                half3 shade = albedo * lerp(deepTint, shadowTint, deep) * lerp(earth, sky, n.y * 0.5 + 0.5);
                 half3 c = lerp(shade, albedo * l.color, lit);
 
                 // Sunlight glowing through leaves and grass when looking toward the sun.
@@ -239,17 +264,17 @@ Shader "AnimeSlingshot/Toon"
 
                 float fres = pow(1 - saturate(dot(n, v)), 4);
                 float rim = fres * lerp(0.3, 1, lit);
-                c += lerp(albedo, 1, 0.25) * _RimColor.rgb * sky * rim * _RimStrength * 0.55;
+                c += lerp(albedo, 1, 0.25) * rimTint * sky * rim * 0.55;
 
                 float nh = saturate(dot(n, normalize(l.direction + v)));
-                float gloss = lerp(220, 14, _SpecSize);
-                c += l.color * (pow(nh, gloss) * (gloss + 8) * 0.02 * _SpecStrength * lit);
+                float gloss = lerp(220, 14, specSize);
+                c += l.color * (pow(nh, gloss) * (gloss + 8) * 0.02 * specStrength * lit);
 
                 float3 toBlast = _BlastAt.xyz - i.ws;
                 float flash = saturate(1 - dot(toBlast, toBlast) / max(_BlastAt.w * _BlastAt.w, 0.01));
                 half3 blast = albedo * _BlastColor.rgb * (flash * flash * saturate(dot(n, normalize(toBlast + 1e-4)) * 0.7 + 0.45));
 
-                c = c * StageTint() + blast + _EmissionColor.rgb * (1 + rim);
+                c = c * StageTint() + blast + glow * (1 + rim);
                 half a = saturate(_BaseColor.a + (_DstBlend > 0.5 ? rim * 0.45 : 0));
                 return half4(ApplyHaze(c, i.ws), a);
             }
@@ -268,23 +293,37 @@ Shader "AnimeSlingshot/Toon"
             #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local _PALETTE
 
-            struct A { float4 pos : POSITION; float3 n : NORMAL; float3 smoothN : TANGENT; half4 col : COLOR; };
-            struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; };
+            struct A
+            {
+                float4 pos : POSITION; float3 n : NORMAL; float3 smoothN : TANGENT; half4 col : COLOR;
+                #if _PALETTE
+                float2 column : TEXCOORD1;
+                #endif
+            };
+            struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; nointerpolation half3 ink : TEXCOORD1; };
 
             V vert(A i)
             {
                 V o;
                 float3 n = dot(i.smoothN, i.smoothN) > 0.01 ? i.smoothN : i.n;
+                float width = _OutlineWidth;
+                o.ink = _OutlineColor.rgb;
+                #if _PALETTE
+                float4 pen = FromPalette(i.column.x, 5);
+                o.ink = pen.rgb;
+                width = pen.a;
+                #endif
                 o.ws = ApplyWind(TransformObjectToWorld(i.pos.xyz), i.col.a);
                 float3 wn = TransformObjectToWorldNormal(n);
                 float dist = distance(o.ws, _WorldSpaceCameraPos);
                 // Roughly constant pixel width up close, thinning out with distance.
-                o.ws += wn * _OutlineWidth * 0.00115 * min(dist, 8 + dist * 0.35);
-                o.cs = TransformWorldToHClip(o.ws);
+                o.ws += wn * width * 0.00115 * min(dist, 8 + dist * 0.35);
+                o.cs = width > 0 ? TransformWorldToHClip(o.ws) : float4(0, 0, -10, 1); // parts without ink: out of the picture
                 return o;
             }
-            half4 frag(V i) : SV_Target { return half4(ApplyHaze(_OutlineColor.rgb, i.ws), 1); }
+            half4 frag(V i) : SV_Target { return half4(ApplyHaze(i.ink, i.ws), 1); }
             ENDHLSL
         }
 

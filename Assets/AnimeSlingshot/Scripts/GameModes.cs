@@ -82,6 +82,10 @@ public class GameModes : MonoBehaviour
         quitButton.gameObject.SetActive(false);
 #else
         Application.targetFrameRate = 60; // leaves processor time for the webcam tracker
+#if !UNITY_EDITOR
+        // In step with the screen, about 60 times a second: a free-running 60 drifts against it and shows as little jerks.
+        QualitySettings.vSyncCount = Mathf.Clamp(Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value / 60f), 1, 4);
+#endif
 #endif
         for (int i = 0; i < modes.Length; i++)
         {
@@ -89,6 +93,8 @@ public class GameModes : MonoBehaviour
             modeButtons[i].onClick.AddListener(() => Play(index));
         }
         ShowStage(current);
+        SceneryMerger.Merge(terrain.transform.root.gameObject);
+        foreach (var e in Current.extras) SceneryMerger.Merge(e);
         restartButton.onClick.AddListener(Restart);
         newBirdButton.onClick.AddListener(slingshot.NewBird);
         openButton.onClick.AddListener(ToggleMenu);

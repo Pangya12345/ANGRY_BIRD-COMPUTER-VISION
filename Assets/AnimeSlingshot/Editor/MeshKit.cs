@@ -379,23 +379,21 @@ public class MeshKit
     static Vector3 Random(System.Random rng) => new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f);
 
     /// <summary>Conifer needles on drooping boughs; the snow version covers only the tops.</summary>
-    public static MeshKit Conifer(int seed, bool snow)
+    public static MeshKit Conifer(int seed, bool snow, int boughs = 120, int sprigs = 7, float wide = 1f)
     {
         var rng = new System.Random(seed);
         float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
         var k = new MeshKit();
-        const int Boughs = 120;
-        for (int i = 0; i < Boughs; i++)
+        for (int i = 0; i < boughs; i++)
         {
-            float t = i / (float)Boughs, y = 0.7f + 3.9f * t, reach = Mathf.Lerp(1.55f, 0.12f, Mathf.Pow(t, 0.85f)) * R(0.8f, 1.12f), a = i * 2.39996f;
+            float t = i / (float)boughs, y = 0.7f + 3.9f * t, reach = Mathf.Lerp(1.55f, 0.12f, Mathf.Pow(t, 0.85f)) * R(0.8f, 1.12f), a = i * 2.39996f;
             var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
             var side = new Vector3(-dir.z, 0, dir.x);
-            int sprigs = 7;
             for (int n = 0; n < sprigs; n++)
             {
                 float f = (n + 0.6f) / sprigs;
                 Vector3 p = new Vector3(0, y, 0) + dir * (reach * f) + Vector3.down * (reach * f * f * 0.42f);
-                float w = 0.34f * (1.15f - f * 0.6f) * Mathf.Lerp(1.1f, 0.6f, t);
+                float w = 0.34f * (1.15f - f * 0.6f) * Mathf.Lerp(1.1f, 0.6f, t) * wide;
                 Vector3 normal = (dir * 0.5f + Vector3.up * (snow ? 1.4f : 0.6f)).normalized;
                 if (snow) { if (rng.NextDouble() < 0.3) continue; p += Vector3.up * 0.045f; w *= 0.72f; }
                 float shade = snow ? 1 : Mathf.Lerp(0.55f, 1.1f, f) * R(0.9f, 1.1f);

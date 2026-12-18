@@ -56,6 +56,7 @@ public static partial class AnimeSceneBuilder
 
         ShaderUtil.allowAsyncCompilation = false; // portraits and photos must not catch half-compiled shaders
         MakeMaterials();
+        StartPalette();
         grip = Save(new PhysicsMaterial("Grip") { staticFriction = 0.9f, dynamicFriction = 0.75f, bounciness = 0f }, Root + "/Materials/Grip.physicMaterial");
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -79,6 +80,7 @@ public static partial class AnimeSceneBuilder
         SlingshotController sling = BuildSlingshot(birds);
         BuildBirdUi(hud, birds).slingshot = sling;
         BuildWildlife(sling);
+        SavePalette(); // before the levels are photographed
         BuildModes(hud, stages, sling, birds);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
@@ -96,6 +98,7 @@ public static partial class AnimeSceneBuilder
     /// <summary>Overwrites in place so GUIDs, and references from user-made scenes, survive a rebuild.</summary>
     static T Save<T>(T asset, string path) where T : Object
     {
+        if (asset is Mesh fresh) MeshPacker.Pack(fresh);
         var old = AssetDatabase.LoadAssetAtPath<T>(path);
         if (!old) { AssetDatabase.CreateAsset(asset, path); return asset; }
         if (old is Mesh stale) stale.Clear(false); // otherwise the old bone weights survive the copy
@@ -494,9 +497,11 @@ public static partial class AnimeSceneBuilder
         for (int i = 0; i < 3; i++)
         {
             int s = i;
-            M("Crown" + i, () => new MeshKit()
-                .Add(MeshKit.Leaves(5 + s, 11, new Vector3(1.6f, 0.75f, 1.5f), 0.7f, 1f, 260, 0.18f), Vector3.zero)
-                .Add(MeshKit.Leaves(15 + s, 6, new Vector3(0.9f, 0.5f, 0.85f), 0.6f, 0.85f, 230, 0.18f), new Vector3(0.2f - s * 0.2f, 1.2f, 0)));
+            // From near to far: fewer but larger leaves, so a distant forest is as full and much quicker to draw.
+            foreach (var (name, count, leaf) in new[] { ("Crown", 260, 0.18f), ("CrownMid", 140, 0.245f), ("CrownFar", 44, 0.42f) })
+                M(name + i, () => new MeshKit()
+                    .Add(MeshKit.Leaves(5 + s, 11, new Vector3(1.6f, 0.75f, 1.5f), 0.7f, 1f, count, leaf), Vector3.zero)
+                    .Add(MeshKit.Leaves(15 + s, 6, new Vector3(0.9f, 0.5f, 0.85f), 0.6f, 0.85f, count * 9 / 10, leaf), new Vector3(0.2f - s * 0.2f, 1.2f, 0)));
         }
         M("Trunk", () => new MeshKit()
             .Add(MeshKit.Tube(new[] { new Vector3(0, -0.4f, 0), new Vector3(0.05f, 0.8f, 0), new Vector3(-0.1f, 1.9f, 0.05f), new Vector3(0.05f, 3.1f, 0) }, new[] { 0.42f, 0.25f, 0.2f, 0.16f }), Vector3.zero)
@@ -617,6 +622,8 @@ public static partial class AnimeSceneBuilder
 
         M("PineTiers", () => MeshKit.Conifer(3, false));
         M("PineSnow", () => MeshKit.Conifer(3, true));
+        M("PineTiersFar", () => MeshKit.Conifer(3, false, 60, 4, 1.6f));
+        M("PineSnowFar", () => MeshKit.Conifer(3, true, 60, 4, 1.6f));
         M("PineTrunk", () => MeshKit.Cylinder(0.2f, 0.05f, 4.4f, 10));
 
         var rng = new System.Random(77);
@@ -634,8 +641,9 @@ public static partial class AnimeSceneBuilder
             t.localScale = Vector3.one * R(1.1f, 2.1f);
             t.localRotation = Quaternion.Euler(0, R(0, 360), 0);
             Part("Trunk", t, meshes["PineTrunk"], bark);
-            Part("Tiers", t, meshes["PineTiers"], pine);
-            Part("Snow", t, meshes["PineSnow"], snow);
+            string far = p.y > 38 ? "Far" : "";
+            Part("Tiers", t, meshes["PineTiers" + far], pine);
+            Part("Snow", t, meshes["PineSnow" + far], snow);
         }
         for (int i = 0; i < 26; i++)
         {
@@ -650,7 +658,7 @@ public static partial class AnimeSceneBuilder
         t.localScale = Vector3.one * size;
         t.localRotation = Quaternion.Euler(0, x * 57 + z * 31, 0);
         Part("Trunk", t, meshes["Trunk"], bark);
-        Part("Crown", t, meshes["Crown" + shape], leaves[leaf], new Vector3(0, 3.7f, 0));
+        Part("Crown", t, meshes[(z < 21 ? "Crown" : z < 50 ? "CrownMid" : "CrownFar") + shape], leaves[leaf], new Vector3(0, 3.7f, 0));
     }
 
     // ------------------------------------------------------------------ fort and targets
@@ -1140,6 +1148,7 @@ public static partial class AnimeSceneBuilder
         Part("Beak Lower", t, beak, orange, bend(new Vector3(0, -0.01f - 0.065f * spec.beakSize, 0.36f)), new Vector3(108, 0, 0), new Vector3(0.75f, 0.7f, 0.5f) * spec.beakSize);
 
         bird.portrait = RenderPortrait(root, spec.name);
+        Join("Bird" + spec.name + "Joined", t, bird.cargo.Where(c => c).Select(c => c.transform).Concat(bird.wings).Append(bird.fuse).ToArray());
 
         TrailRenderer Trail(string name, Vector3 pos, Material mat, float width, float time, Color head, Color tail)
         {
@@ -1490,7 +1499,7 @@ public static partial class AnimeSceneBuilder
         hud.birdText = Label("Shots", t, "", 32, new Color(1f, 0.8f, 0.75f), TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(-48, -398), 2.5f);
         hud.windText = Label("Wind", t, "", 30, new Color(0.7f, 1f, 0.95f), TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(-48, -446), 2.5f);
         hud.inputText = Label("Input", t, "MOUSE", 28, Color.white, TextAnchor.LowerLeft, Vector2.zero, new Vector2(48, 34), 2.5f);
-        hud.hintText = Label("Hint", t, "POINT at the fort to aim. PINCH, PULL past the gold mark, OPEN.\nMOUSE: point, hold, drag down, release",
+        hud.hintText = Label("Hint", t, "POINT to aim. GRAB, PULL your elbow back until the line turns GREEN, OPEN.\nMOUSE: point, hold, drag down, release",
             28, Color.white, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0, -104), 2.5f);
         hud.tapText = Label("Power Prompt", t, "", 44, Color.white, TextAnchor.LowerCenter, new Vector2(0.5f, 0), new Vector2(220, 130), 3.5f);
         hud.reticle = Ui("Reticle", t, Vector2.one * 0.5f, Vector2.zero, Vector2.one * 120);
@@ -1616,7 +1625,7 @@ public static partial class AnimeSceneBuilder
         board.pixelsPerUnitMultiplier = 1;
         var top = new Vector2(0.5f, 1);
         Label("Title", board.transform, "BIRD GUIDE", 60, new Color(1f, 0.86f, 0.3f), TextAnchor.UpperCenter, top, new Vector2(0, -34), 4);
-        Label("Sub", board.transform, "Trigger a power in mid-air: pinch again, click, or press SPACE.  The stronger the bird, the fewer you get.", 26, new Color(0.75f, 0.97f, 1f), TextAnchor.UpperCenter, top, new Vector2(0, -112), 2);
+        Label("Sub", board.transform, "Trigger a power in mid-air: grab again, click, or press SPACE.  The stronger the bird, the fewer you get.", 26, new Color(0.75f, 0.97f, 1f), TextAnchor.UpperCenter, top, new Vector2(0, -112), 2);
         sel.closeButton = Gloss("Close", board.transform, coral, Vector2.one, new Vector2(14, 10), new Vector2(96, 96));
         Icon(sel.closeButton, "Close", 60);
         for (int i = 0; i < birds.Length; i++)
@@ -1667,6 +1676,7 @@ public static partial class AnimeSceneBuilder
         panel.shape.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
         panel.message = Label("Message", back.transform, "", 30, Color.white, TextAnchor.MiddleCenter, Vector2.one * 0.5f, Vector2.zero, 2.5f);
         Centered(panel.message);
+        panel.hint = Label("Hint", back.transform, "", 23, Color.white, TextAnchor.LowerCenter, new Vector2(0.5f, 0), new Vector2(0, 6), 2.5f); // what to do next
         panel.light = Ui("Light", board.transform, Vector2.zero, new Vector2(24, 30), Vector2.one * 18).gameObject.AddComponent<Image>();
         panel.light.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
         panel.light.raycastTarget = false;
@@ -1715,10 +1725,10 @@ public static partial class AnimeSceneBuilder
         var rows = new[]
         {
             ("GOAL", "Knock out every target before you run out of birds. Hit the TNT in the building for a big bang."),
-            ("CAMERA", "Point a finger at the fort to move the crosshair. Pinch with the other hand and pull back, then open your fingers to fire.\nOne hand works too: point, pinch, pull down, open. If you can stand back, aim and draw it like a real bow."),
+            ("CAMERA", "Aim with the tip of your finger. Grab with the other hand, pull your elbow back, and open your hand to fire.\nThe line in the picture is red until you are ready, then green. One hand works too: point, close it, pull back, open."),
             ("MOUSE", "Point at the fort, hold the left button, drag down to pull, release to fire. Dragging sideways fine-tunes the aim."),
-            ("PULL", "Pull past the gold mark on the gauge and the bird flies to the crosshair. Wind can still push it aside."),
-            ("POWERS", "Pinch again, click or press SPACE in mid-air. Strong birds are few, so save them."),
+            ("PULL", "The further back your elbow and hand go, the harder the shot. Past the gold mark the bird reaches the crosshair."),
+            ("POWERS", "Grab again, click or press SPACE in mid-air. Strong birds are few, so save them."),
             ("KEYS", "1-5 pick a bird    R next bird    T restart    M levels    TAB bird guide    C center the aim    ESC back"),
         };
         float y = -134;
