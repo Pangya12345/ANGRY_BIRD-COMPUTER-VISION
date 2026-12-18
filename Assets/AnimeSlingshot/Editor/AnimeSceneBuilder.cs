@@ -26,9 +26,10 @@ public static partial class AnimeSceneBuilder
     static Shader toon, fx;
     static PhysicsMaterial grip;
     static float toughness = 1f; // scales how hard blocks are to break in the stage being built
+    static float density = 1f;   // scales how heavy its stone is
 
     // Materials
-    static Material ground, grass, honey, darkWood, plank, stone, crystal, roof, gold, log, logLight, bark, slingWood, cloth, leather;
+    static Material iron, ground, grass, honey, darkWood, plank, stone, crystal, roof, gold, log, logLight, bark, slingWood, cloth, leather;
     static Material orange, black, white, mouth, tongue, sweat, smoke, mountainNear, mountainFar, foothill, splinter, crystalChip, stoneChip;
     static Material[] leaves;
     static Material groundSnow, grassSnow, pine, snow, rock, cragStone, lanternGlow, skyDay, skyNight, skyMountain, fxPool, fxSnow, fxShaft;
@@ -77,6 +78,7 @@ public static partial class AnimeSceneBuilder
         BuildAirParticles();
         SlingshotController sling = BuildSlingshot(birds);
         BuildBirdUi(hud, birds).slingshot = sling;
+        BuildWildlife(sling);
         BuildModes(hud, stages, sling, birds);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
@@ -168,7 +170,7 @@ public static partial class AnimeSceneBuilder
             m.SetFloat("_Cull", 0);
         });
         groundSnow = Toon("GroundSnow", Hex("F2F3F8"), 0, Pattern(3, "A79CA4", "DCE2F0", 1, m => { flatGround(m); Shade(m, "8C9CC8", "7484B4"); }));
-        grassSnow = Toon("GrassSnow", Hex("B9A88E"), 0, m => { flatGround(m); m.SetFloat("_Wind", 0.14f); m.SetFloat("_Cull", 0); });
+        grassSnow = Toon("GrassSnow", Hex("C9BFB0"), 0, m => { flatGround(m); m.SetFloat("_Wind", 0.14f); m.SetFloat("_Cull", 0); });
         pine = Toon("Pine", Hex("3F6650"), 2.2f, Pattern(7, "28483F", "68835A", 1, m => { Shade(m, "8090A8", "64748F"); m.SetFloat("_Cull", 0); m.SetFloat("_Wind", 0.05f); }));
         snow = Toon("Snow", Hex("EEF0F6"), 1.8f, m => { Shade(m, "94A6D0", "7C8EC0"); m.SetFloat("_Cull", 0); });
         rock = Toon("MesaRock", Hex("8F8078"), 2.4f, Pattern(2, "4E444A", "F4F5FA", 0.8f, m => { Shade(m, "8C86A0", "6E6888"); m.SetFloat("_SnowBias", 0.22f); }));
@@ -188,6 +190,7 @@ public static partial class AnimeSceneBuilder
             m.renderQueue = (int)RenderQueue.Transparent;
         }));
         roof = Toon("RoofTiles", Hex("3E6C86"), 2.4f, Pattern(5, "223E56", null, 1, m => { m.SetFloat("_SpecStrength", 0.5f); m.SetFloat("_SpecSize", 0.6f); }));
+        iron = Toon("IronPlate", Hex("59616E"), 2, Pattern(2, "3A3F49", "8A5A3C", 0.9f, m => { m.SetFloat("_SpecStrength", 0.9f); m.SetFloat("_SpecSize", 0.35f); }));
         gold = Toon("Gold", Hex("FFC93C"), 2, m => { m.SetFloat("_SpecStrength", 1); m.SetFloat("_SpecSize", 0.4f); });
         log = Toon("TungWood", Hex("CF9A62"), 2.4f, Pattern(1, "85532F", null, 2.2f, m => Shade(m, "A5808C", "8C6C80")));
         logLight = Toon("TungCut", Hex("F2CF96"), 1.5f, Pattern(1, "B9814A", null, 2f));
@@ -293,7 +296,7 @@ public static partial class AnimeSceneBuilder
         {
             case Destructible.Kind.Wood: Body(go, Mathf.Max(1.6f, volume * 1.5f), kind, 42f, 50); break;
             case Destructible.Kind.Glass: Body(go, 1f, kind, 6f, 100); break;
-            default: Body(go, Mathf.Max(1.5f, volume * 5f), kind, 0f, 0); break;
+            default: Body(go, Mathf.Max(1.5f, volume * 5f) * density, kind, 0f, 0); break;
         }
         return go;
     }
@@ -398,12 +401,12 @@ public static partial class AnimeSceneBuilder
             m.SetColor("_CloudDark", Hex("18244E"));
             m.SetFloat("_Cover", 0.4f);
         });
-        skyMountain = Sky("AnimeSkyMountain", "39416F", "8D6C92", "F2926C", "FFBE82", m =>
+        skyMountain = Sky("AnimeSkyMountain", "2E4C8E", "7E94CC", "F3B4A6", "FFD3A4", m =>
         {
             m.SetVector("_SunDir", SunMountain);
             m.SetColor("_SunColor", new Color(5f, 2.7f, 1.2f));
-            m.SetColor("_CloudColor", new Color(1.7f, 0.82f, 0.5f));
-            m.SetColor("_CloudDark", Hex("5F4A72"));
+            m.SetColor("_CloudColor", new Color(1.75f, 1.12f, 0.9f));
+            m.SetColor("_CloudDark", Hex("7C7DB0"));
             m.SetFloat("_Cover", 0.64f);
         });
         sunLight = sun;
@@ -657,9 +660,12 @@ public static partial class AnimeSceneBuilder
         GameObject tung = BuildTungPrefab(), boneca = BuildBonecaPrefab(), patapim = BuildPatapimPrefab(), tralalero = BuildTralaleroPrefab();
         Tnt tnt = BuildTntPrefab();
         GameObject enemy = tung;
-        Transform Stage(string name, float tough)
+        float nerve = 14f;
+        Transform Stage(string name, float tough, float heavy, float targetNerve)
         {
             toughness = tough;
+            density = heavy;
+            nerve = targetNerve;
             return Empty(name, null, new Vector3(0, 0, FortZ)).transform;
         }
         void Target(Transform stage, float x, float y, float z, float patrol = 0)
@@ -667,6 +673,7 @@ public static partial class AnimeSceneBuilder
             var t = (GameObject)PrefabUtility.InstantiatePrefab(enemy, stage);
             t.transform.localPosition = new Vector3(x, y, z);
             t.GetComponent<Enemy>().patrolRange = patrol;
+            t.GetComponent<Enemy>().knockoutImpulse = nerve;
         }
 
         // Places a bomb can hide: indoors, upstairs, and behind or beside the fort.
@@ -683,13 +690,16 @@ public static partial class AnimeSceneBuilder
             }.Concat(more).ToArray();
         }
 
-        Transform easy = Stage("Stage Easy - Sakura Day", 1f);
+        // Each level adds heavier stone, more cover and tougher targets to the one before.
+        Transform easy = Stage("Stage Easy - Cherry Blossoms", 1.1f, 1.2f, 14f);
         BuildTower(easy);
+        BuildWall(easy, 3, 1, -4f);
         var crate = Vector3.one * 1.1f;
         Block(easy, plank, Destructible.Kind.Wood, crate, -6.2f, 0, -1.6f);
         Block(easy, honey, Destructible.Kind.Wood, crate, -7.35f, 0, -1.5f);
         Block(easy, honey, Destructible.Kind.Wood, crate, 6f, 0, -1.2f);
         Block(easy, crystal, Destructible.Kind.Glass, Vector3.one * 0.8f, 6f, 1.1f, -1.2f);
+        Rocks(easy, (-4.3f, -4.6f, 1.5f), (4.2f, -4.2f, 1.7f));
         Target(easy, 0, 0, -1.3f);
         Target(easy, 0, 3.42f, -0.5f);
         Target(easy, 0, 6.72f, 0);
@@ -697,44 +707,70 @@ public static partial class AnimeSceneBuilder
         Bombs(easy, 2, new Vector3(-7.3f, 0, -0.1f), new Vector3(6.1f, 0, 0.1f));
 
         enemy = boneca;
-        Transform normal = Stage("Stage Normal - Night", 1.25f);
+        Transform normal = Stage("Stage Normal - Night", 1.5f, 2f, 18f);
         BuildTower(normal);
-        BuildWall(normal, 4, 1, -4f);
+        BuildWall(normal, 5, 2, -4f);
+        Shield(normal, 0, 3.42f, -2.05f, 2.2f, 0.9f);
+        Rocks(normal, (-4.9f, -4.3f, 1.9f), (4.9f, -4.5f, 1.8f), (0.2f, -6.2f, 1.3f));
         Target(normal, 0, 0, -1.3f);
         Target(normal, 0, 3.42f, -0.5f);
         Target(normal, 0, 6.72f, 0);
-        foreach (int side in new[] { -1, 1 }) Target(normal, side * 7.2f, BuildTurret(normal, side * 7.2f, 3, false), -0.6f);
-        Bombs(normal, 3, new Vector3(-1.3f, 0, -3f), new Vector3(1.2f, 0, -3f), new Vector3(-7.2f, 0, 0.9f), new Vector3(7.2f, 0, 0.9f));
+        foreach (int side in new[] { -1, 1 })
+        {
+            float top = BuildTurret(normal, side * 7.2f, 3, false);
+            Target(normal, side * 7.2f, top, -0.45f);
+            Shield(normal, side * 7.2f, top, -1.48f, 2f, 0.8f);
+        }
+        Bombs(normal, 2, new Vector3(-1.3f, 0, -3f), new Vector3(1.2f, 0, -3f), new Vector3(-7.2f, 0, 0.9f), new Vector3(7.2f, 0, 0.9f));
 
         enemy = patapim;
-        Transform hard = Stage("Stage Hard - Snow Mountain", 1.7f);
+        Transform hard = Stage("Stage Hard - Snow Mountain", 2f, 3f, 23f);
         hard.localPosition += Vector3.up * MesaHeight;
         BuildTower(hard);
-        BuildWall(hard, 7, 2, -4f);
+        BuildWall(hard, 7, 3, -4f);
+        Shield(hard, 0, 3.42f, -2.05f, 2.6f, 1.2f);
+        Shield(hard, 0, 6.72f, -1.08f, 2f, 0.7f, 0.28f);
+        Rocks(hard, (-5.6f, -4.4f, 2.3f), (5.6f, -4.6f, 2.2f), (-3.4f, -8.1f, 1.3f), (3f, -9.2f, 1.35f));
         Target(hard, 0, 0, -1.3f);
         Target(hard, 0, 3.42f, -0.5f);
-        Target(hard, 0, 6.72f, 0);
-        foreach (int side in new[] { -1, 1 }) Target(hard, side * 7.4f, BuildTurret(hard, side * 7.4f, 4, true), -0.6f);
+        Target(hard, 0, 6.72f, 0.1f);
+        foreach (int side in new[] { -1, 1 })
+        {
+            float top = BuildTurret(hard, side * 7.4f, 4, true);
+            Target(hard, side * 7.4f, top, -0.45f);
+            Shield(hard, side * 7.4f, top, -1.5f, 1.5f, 1.1f);
+        }
         Target(hard, -3.2f, 0, -6.5f, 2.2f);
         Target(hard, 3.2f, 0, -7.6f, 2.2f);
-        Bombs(hard, 3, new Vector3(-1.3f, 0, -3f), new Vector3(1.2f, 0, -3f), new Vector3(-7.4f, 0, 0.9f), new Vector3(7.4f, 0, 0.9f));
+        Bombs(hard, 2, new Vector3(-1.3f, 0, -3f), new Vector3(1.2f, 0, -3f), new Vector3(-7.4f, 0, 0.9f), new Vector3(7.4f, 0, 0.9f));
 
-        // The beach fort is the same carpentry in driftwood, coral stone and palm thatch.
+        // The beach fort is the same carpentry in driftwood, coral stone and palm thatch, armoured with iron.
         var inlandSet = (honey, plank, darkWood, stone, roof);
         (honey, plank, darkWood, stone, roof) = (bamboo, driftwood, wetWood, coralStone, thatch);
         enemy = tralalero;
-        Transform beach = Stage("Stage Expert - Tropical Beach", 1.8f);
+        Transform beach = Stage("Stage Expert - Tropical Beach", 2.5f, 4.2f, 28f);
         BuildTower(beach);
-        BuildWall(beach, 5, 2, -3.9f);
+        BuildWall(beach, 6, 4, -3.9f);
+        Shield(beach, 0, 3.42f, -2.05f, 3.2f, 1.35f, 0.35f, iron);
+        foreach (int side in new[] { -1, 1 }) Shield(beach, side * 2.75f, 3.42f, -2.05f, 1.5f, 1f);
+        Shield(beach, 0, 6.72f, -1.08f, 2.1f, 1f, 0.28f, iron);
+        Rocks(beach, (-5.2f, -4.6f, 2.6f), (5.3f, -4.8f, 2.5f), (-3.6f, -8.8f, 1.45f), (3.2f, -10f, 1.5f), (0.1f, -7f, 1.3f));
         Target(beach, 0, 0, -1.3f);
         Target(beach, 0, 3.42f, -0.5f);
-        Target(beach, 0, 6.72f, 0);
-        foreach (int side in new[] { -1, 1 }) Target(beach, side * 7.3f, BuildTurret(beach, side * 7.3f, 4, true), -0.6f);
+        Target(beach, 0, 6.72f, 0.1f);
+        foreach (int side in new[] { -1, 1 })
+        {
+            float top = BuildTurret(beach, side * 7.3f, 5, true);
+            Target(beach, side * 7.3f, top, -0.45f);
+            Shield(beach, side * 7.3f, top, -1.5f, 1.6f, 1.3f, 0.3f, iron);
+            Target(beach, side * 9.9f, 0, -1.6f);
+            Bunker(beach, side * 9.9f, -1.6f);
+        }
         for (int i = 0; i < 2; i++) Block(beach, i == 0 ? driftwood : bamboo, Destructible.Kind.Wood, crate, 0, i * 1.1f, -5.4f);
         Target(beach, 0, 2.2f, -5.4f);
         Target(beach, -3.4f, 0, -7.2f, 2.4f);
         Target(beach, 3.4f, 0, -8.4f, 2.4f);
-        Bombs(beach, 3, new Vector3(-1.4f, 0, -2.95f), new Vector3(1.4f, 0, -2.95f), new Vector3(0, 0, -2.75f), new Vector3(-7.3f, 0, 0.9f), new Vector3(7.3f, 0, 0.9f));
+        Bombs(beach, 2, new Vector3(-1.4f, 0, -2.95f), new Vector3(1.4f, 0, -2.95f), new Vector3(0, 0, -2.75f), new Vector3(-7.3f, 0, 0.9f), new Vector3(7.3f, 0, 0.9f));
         (honey, plank, darkWood, stone, roof) = inlandSet;
 
         normal.gameObject.SetActive(false); // GameModes activates the chosen stage
@@ -750,6 +786,38 @@ public static partial class AnimeSceneBuilder
         for (int row = 0; row < rows; row++)
             for (int i = 0; i < blocks - row; i++)
                 Block(stage, stone, Destructible.Kind.Stone, size, (i - (blocks - row - 1) * 0.5f) * 1.32f, row * 0.8f, z);
+    }
+
+    /// <summary>A slab standing upright in front of a target. It has to be knocked over or shot past.</summary>
+    static void Shield(Transform stage, float x, float y, float z, float width, float height, float thick = 0.4f, Material mat = null) =>
+        Block(stage, mat ? mat : stone, Destructible.Kind.Stone, new Vector3(width, height, thick), x, y, z);
+
+    /// <summary>Boulders that never move: (x, z, size).</summary>
+    static void Rocks(Transform stage, params (float x, float z, float size)[] at)
+    {
+        int i = 0;
+        foreach (var (x, z, size) in at)
+        {
+            bool first = i++ % 2 == 0;
+            Mesh mesh = meshes[first ? "Rock" : "Rock2"];
+            Mesh coarse = first ? M("RockHull", () => MeshKit.Crag(51, 15, new Vector3(0.95f, 0.6f, 0.8f), 0.02f, 9)) : M("Rock2Hull", () => MeshKit.Crag(58, 12, new Vector3(0.8f, 0.8f, 0.95f), 0.02f, 9));
+            Vector3 half = mesh.bounds.extents;
+            var scale = new Vector3(1.15f, 1f, 0.9f) * (size * 0.5f / half.y);
+            var go = Part("Boulder", stage, mesh, stone, new Vector3(x, size * 0.42f - mesh.bounds.center.y * scale.y, z), new Vector3(0, x * 47 + z * 31, 0), scale);
+            var hull = go.AddComponent<MeshCollider>();
+            hull.sharedMesh = coarse; // the collision shape allows few corners
+            hull.convex = true;
+            hull.sharedMaterial = grip;
+            go.AddComponent<Rigidbody>().isKinematic = true;
+        }
+    }
+
+    /// <summary>A stone hut on the ground: walls on three sides, a slot to look out of, and a slab on top.</summary>
+    static void Bunker(Transform stage, float x, float z)
+    {
+        foreach (int s in new[] { -1, 1 }) Block(stage, stone, Destructible.Kind.Stone, new Vector3(0.5f, 2.3f, 1.8f), x + s * 1.15f, 0, z);
+        Block(stage, stone, Destructible.Kind.Stone, new Vector3(1.75f, 1.2f, 0.5f), x, 0, z - 1.2f);
+        Block(stage, iron, Destructible.Kind.Stone, new Vector3(3.1f, 0.35f, 2.3f), x, 2.3f, z);
     }
 
     /// <summary>Stone pillar with an optional roofed cabin. Returns the height a target stands at.</summary>
@@ -853,18 +921,18 @@ public static partial class AnimeSceneBuilder
             // A little heavier at the bottom.
             shape = p => { float k = 1.03f - 0.09f * p.y / 0.41f; return new Vector3(p.x * k, p.y, p.z * k); },
             description = "The classic. No power at all, just a straight, honest hit, so you get the most of these. Aim for legs and loose blocks." },
-        new BirdSpec { power = BirdPower.Wind, name = "Gale", powerName = "WHIRLWIND", body = "8FE4F2", dark = "2C8DB8", belly = "FFFFFF", beak = "FF9A4A", eye = 0.9f, beakSize = 0.85f, swift = true, wing = 0.88f, strength = 2f, outfit = Gusts,
+        new BirdSpec { power = BirdPower.Wind, name = "Gale", powerName = "WHIRLWIND", body = "8FE4F2", dark = "2C8DB8", belly = "FFFFFF", beak = "FF9A4A", eye = 0.9f, beakSize = 0.85f, swift = true, wing = 0.88f, strength = 1.8f, outfit = Gusts,
             // A drop, drawn out toward the tail.
             shape = p => { float t = p.z / 0.42f, k = 0.94f + 0.08f * t - 0.04f * t * t; return new Vector3(p.x * k, p.y * k, p.z * 1.16f); },
             description = "The wind bird. Calls up a whirlwind that lifts blocks and targets and drops them. Starts by itself on the first hit." },
-        new BirdSpec { power = BirdPower.Bomb, name = "Fuse", powerName = "EXPLOSION", body = "2E2E38", dark = "17171D", belly = "454552", beak = "FFB52E", accent = "FF7A2A", lightBrow = true, wing = 0.75f, tail = 0.7f, strength = 2.1f, outfit = BombShell,
+        new BirdSpec { power = BirdPower.Bomb, name = "Fuse", powerName = "EXPLOSION", body = "2E2E38", dark = "17171D", belly = "454552", beak = "FFB52E", accent = "FF7A2A", lightBrow = true, wing = 0.75f, tail = 0.7f, strength = 1.8f, outfit = BombShell,
             shape = p => p * 1.06f,
             description = "A living bomb with a burning fuse. Blows up in a ball of fire that throws everything nearby. Goes off on impact if you do not set it off first." },
-        new BirdSpec { power = BirdPower.Triple, name = "Trio", powerName = "TRIPLE SPLIT", body = "FFD23F", dark = "EE8E26", belly = "FFF8DC", beak = "F2622E", crest = 0.8f, wing = 0.8f, tail = 0.8f, eye = 0.9f, beakSize = 0.8f, browTilt = 14f, strength = 2.15f, mass = 5.2f, autoPower = 0.55f, outfit = Riders,
+        new BirdSpec { power = BirdPower.Triple, name = "Trio", powerName = "TRIPLE SPLIT", body = "FFD23F", dark = "EE8E26", belly = "FFF8DC", beak = "F2622E", crest = 0.8f, wing = 0.8f, tail = 0.8f, eye = 0.9f, beakSize = 0.8f, browTilt = 14f, strength = 1.35f, mass = 4f, autoPower = 0.55f, outfit = Riders,
             // An egg with the small end up.
             shape = p => { float k = 0.9f - 0.13f * p.y / 0.41f; return new Vector3(p.x * k, p.y * 0.98f, p.z * k); },
             description = "Three birds in one shot. They split up soon after launch and hit three places at once. Trigger it sooner for a wider spread." },
-        new BirdSpec { power = BirdPower.Rock, name = "Rocky", powerName = "ROCK SMASH", body = "8D929C", dark = "565A66", belly = "C9CBD0", beak = "E9A33C", accent = "E2B27C", wing = 0.75f, eye = 0.85f, beakSize = 1.35f, browTilt = 10f, strength = 1.75f, mass = 5f, size = 1.2f, autoPower = 0.55f, outfit = Boulder, shape = RockShape,
+        new BirdSpec { power = BirdPower.Rock, name = "Rocky", powerName = "ROCK SMASH", body = "8D929C", dark = "565A66", belly = "C9CBD0", beak = "E9A33C", accent = "E2B27C", wing = 0.75f, eye = 0.85f, beakSize = 1.35f, browTilt = 10f, strength = 1.55f, mass = 4.6f, size = 1.2f, autoPower = 0.55f, outfit = Boulder, shape = RockShape,
             description = "Big, strong and made of stone. Grows into a heavy boulder in flight and pushes straight through wood and stone." },
     };
 
@@ -1247,7 +1315,7 @@ public static partial class AnimeSceneBuilder
         var grade = Fx<ColorAdjustments>();
         grade.postExposure.value = 0.1f;
         grade.contrast.value = 14f;
-        grade.saturation.value = 8f;
+        grade.saturation.value = 13f;
         var balance = Fx<WhiteBalance>();
         balance.temperature.value = 5f;
         var smh = Fx<ShadowsMidtonesHighlights>();
@@ -1380,13 +1448,16 @@ public static partial class AnimeSceneBuilder
         return rt;
     }
 
+    static Font displayFont => AssetDatabase.LoadAssetAtPath<Font>(Root + "/Fonts/LilitaOne-Regular.ttf");
+    static Font textFont => AssetDatabase.LoadAssetAtPath<Font>(Root + "/Fonts/Nunito-ExtraBold.ttf");
+
     static Text Label(string name, Transform parent, string text, int size, Color color, TextAnchor align, Vector2 anchor, Vector2 pos, float ink = 3)
     {
         var t = Ui(name, parent, anchor, pos, new Vector2(900, size * 1.5f)).gameObject.AddComponent<Text>();
-        t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        t.font = size >= 28 ? displayFont : textFont; // shipped with the game, so it looks the same on every computer and in browsers
         t.text = text;
         t.fontSize = size;
-        t.fontStyle = FontStyle.Bold;
+        t.fontStyle = FontStyle.Normal;
         t.color = color;
         t.alignment = align;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -1405,6 +1476,7 @@ public static partial class AnimeSceneBuilder
         scaler.referenceResolution = new Vector2(1920, 1080);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand; // nothing overlaps on narrow windows
         var hud = go.AddComponent<GameHUD>();
+        hud.font = displayFont;
         Transform t = go.transform;
 
         hud.speedLines = Fill(Ui("Speed Lines", t, Vector2.zero, default, default)).gameObject.AddComponent<SpeedLines>();
@@ -1420,7 +1492,7 @@ public static partial class AnimeSceneBuilder
         hud.targetText = Label("Targets", t, "", 46, Color.white, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(-48, -336)); // under the camera picture
         hud.birdText = Label("Shots", t, "", 32, new Color(1f, 0.8f, 0.75f), TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(-48, -398), 2.5f);
         hud.windText = Label("Wind", t, "", 30, new Color(0.7f, 1f, 0.95f), TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(-48, -446), 2.5f);
-        hud.inputText = Label("Input", t, "● MOUSE", 28, Color.white, TextAnchor.LowerLeft, Vector2.zero, new Vector2(48, 34), 2.5f);
+        hud.inputText = Label("Input", t, "MOUSE", 28, Color.white, TextAnchor.LowerLeft, Vector2.zero, new Vector2(48, 34), 2.5f);
         hud.hintText = Label("Hint", t, "POINT at the fort to aim. PINCH, PULL past the gold mark, OPEN.\nMOUSE: point, hold, drag down, release",
             28, Color.white, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0, -104), 2.5f);
         hud.tapText = Label("Power Prompt", t, "", 44, Color.white, TextAnchor.LowerCenter, new Vector2(0.5f, 0), new Vector2(220, 130), 3.5f);
@@ -1620,7 +1692,7 @@ public static partial class AnimeSceneBuilder
         Text Logo(string word, float x, float y, int size, Color high, Color low)
         {
             var label = Label("Logo " + word, s, word, size, Color.white, TextAnchor.UpperLeft, left, new Vector2(x, y), 9);
-            label.fontStyle = FontStyle.BoldAndItalic;
+            label.fontStyle = FontStyle.Italic;
             var paint = label.gameObject.AddComponent<TextGradient>();
             paint.top = high;
             paint.bottom = low;
@@ -1676,7 +1748,7 @@ public static partial class AnimeSceneBuilder
             ("HARD", "SNOW MOUNTAIN", "BRR BRR PATAPIM", "4CC3F0"),
             ("EXPERT", "TROPICAL BEACH", "TRALALERO TRALALA", "FF9A3C"),
         };
-        var rules = new[] { (3f, 5f, 0f), (3.5f, 0.75f, 1f), (4f, 0.45f, 1.8f), (4.4f, 0.38f, 2.4f) }; // firepower, preview, wind
+        var rules = new[] { (2f, 5f, 0f), (2.5f, 0.7f, 1f), (3f, 0.42f, 1.9f), (3.9f, 0.32f, 2.8f) }; // firepower, preview, wind
 
         Transform t = hud.transform;
         var gm = new GameObject("Game Modes").AddComponent<GameModes>();
@@ -1684,7 +1756,7 @@ public static partial class AnimeSceneBuilder
         gm.terrain = terrainRenderer;
         gm.grassField = grassField;
         gm.spires = spireRoots.ToArray();
-        foreach (var hidden in new[] { nightProps, alpineProps, beachProps, firefliesFx, snowFx, sprayFx }) hidden.SetActive(false);
+        foreach (var hidden in new[] { nightProps, alpineProps, beachProps, firefliesFx, snowFx, sprayFx, nightLife, snowLife, seaLife }) hidden.SetActive(false);
         gm.modes = new GameModes.Mode[info.Length];
         gm.modeButtons = new Button[info.Length];
         var top = new Vector2(0.5f, 1);
@@ -1717,24 +1789,24 @@ public static partial class AnimeSceneBuilder
         for (int i = 0; i < info.Length; i++)
         {
             Color c = Hex(info[i].Item4);
-            gm.modes[i] = new GameModes.Mode { label = info[i].Item1, enemy = info[i].Item3, color = c, stage = stages[i], firepower = rules[i].Item1, previewSeconds = rules[i].Item2, maxWind = rules[i].Item3 };
+            gm.modes[i] = new GameModes.Mode { label = info[i].Item1, place = info[i].Item2, enemy = info[i].Item3, color = c, stage = stages[i], firepower = rules[i].Item1, previewSeconds = rules[i].Item2, maxWind = rules[i].Item3 };
             GameModes.Mode mode = gm.modes[i];
             mode.sky = new[] { skyDay, skyNight, skyMountain, skyBeach }[i];
             mode.ground = i == 2 ? groundSnow : ground;
             mode.grass = i == 2 ? grassSnow : grass;
-            mode.lightColor = Hex(new[] { "FFD39A", "A9C0FF", "FFBC92", "FFE7BE" }[i]);
+            mode.lightColor = Hex(new[] { "FFD39A", "A9C0FF", "FFD2AC", "FFE7BE" }[i]);
             mode.lightIntensity = new[] { 1.75f, 1.15f, 1.8f, 1.8f }[i];
             mode.lightFrom = new[] { new Vector3(-0.78f, 0.5f, 0.2f), new Vector3(-0.6f, 0.62f, 0.2f), new Vector3(-0.78f, 0.42f, 0.16f), new Vector3(-0.7f, 0.66f, -0.1f) }[i];
             mode.skySun = new Vector3[] { SunDay, SunNight, SunMountain, SunBeach }[i];
-            mode.ambientSky = new[] { new Color(0.98f, 1.06f, 1.25f), new Color(0.95f, 1.08f, 1.4f), new Color(1.05f, 1f, 1.28f), new Color(0.98f, 1.12f, 1.3f) }[i];
-            mode.ambientGround = new[] { new Color(1.05f, 0.88f, 0.7f), new Color(0.7f, 0.75f, 0.95f), new Color(0.98f, 0.72f, 0.7f), new Color(1.2f, 1.05f, 0.84f) }[i];
-            mode.fogColor = Hex(new[] { "C8CCD0", "22376C", "C98088", "A9D3E4" }[i]);
-            mode.sunHaze = new[] { new Color(1.5f, 1.08f, 0.66f, 0.95f), new Color(0.34f, 0.46f, 0.8f, 0.8f), new Color(1.65f, 0.82f, 0.46f, 0.95f), new Color(1.35f, 1.2f, 0.95f, 0.75f) }[i];
+            mode.ambientSky = new[] { new Color(0.98f, 1.06f, 1.25f), new Color(0.95f, 1.08f, 1.4f), new Color(0.94f, 1.06f, 1.4f), new Color(0.98f, 1.12f, 1.3f) }[i];
+            mode.ambientGround = new[] { new Color(1.05f, 0.88f, 0.7f), new Color(0.7f, 0.75f, 0.95f), new Color(0.9f, 0.86f, 1f), new Color(1.2f, 1.05f, 0.84f) }[i];
+            mode.fogColor = Hex(new[] { "C2D6E6", "22376C", "B4AACB", "A9D3E4" }[i]);
+            mode.sunHaze = new[] { new Color(1.5f, 1.08f, 0.66f, 0.95f), new Color(0.34f, 0.46f, 0.8f, 0.8f), new Color(1.5f, 0.98f, 0.74f, 0.8f), new Color(1.35f, 1.2f, 0.95f, 0.75f) }[i];
             mode.mist = new[] { new Vector3(0.85f, -2f, 13f), new Vector3(0.75f, -2f, 11f), new Vector3(0.9f, -2f, 15f), new Vector3(0.12f, -1f, 9f) }[i];
             mode.fogRange = new[] { new Vector2(20, 760), new Vector2(20, 620), new Vector2(20, 700), new Vector2(20, 1300) }[i];
             mode.tint = new[] { Color.white, new Color(0.34f, 0.42f, 0.66f), Color.white, Color.white }[i];
             mode.spireRock = i == 2 ? rock : stone;
-            mode.extras = new[] { new[] { inland, meadow, petalsFx, sunShafts }, new[] { inland, meadow, nightProps, firefliesFx }, new[] { inland, alpineProps, snowFx }, new[] { beachProps, sprayFx } }[i];
+            mode.extras = new[] { new[] { inland, meadow, petalsFx, sunShafts, dayLife }, new[] { inland, meadow, nightProps, firefliesFx, nightLife }, new[] { inland, alpineProps, snowFx, snowLife }, new[] { beachProps, sprayFx, seaLife } }[i];
             gm.modeButtons[i] = Gloss("Mode " + info[i].Item1, menu.transform, UiArt.Medal(info[i].Item1, c), Vector2.one * 0.5f, new Vector2((i - 1.5f) * 452, -50), new Vector2(390, 390), 7);
             Transform medal = gm.modeButtons[i].transform;
             var middle = Vector2.one * 0.5f;

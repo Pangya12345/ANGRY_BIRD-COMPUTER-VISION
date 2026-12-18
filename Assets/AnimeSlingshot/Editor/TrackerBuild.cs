@@ -1,4 +1,5 @@
 using System.IO;
+using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -12,6 +13,7 @@ class TrackerBuild : IPostprocessBuildWithReport
 
     public void OnPostprocessBuild(BuildReport report)
     {
+        if (report.summary.platform == BuildTarget.WebGL) return; // the web page brings its own tracker
         string from = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "tracker"));
         string to = Path.Combine(Path.GetDirectoryName(report.summary.outputPath), "tracker");
         if (!File.Exists(Path.Combine(from, Files[0]))) throw new BuildFailedException("The tracker folder is missing: " + from);

@@ -11,6 +11,8 @@ public class GameModes : MonoBehaviour
     public class Mode
     {
         public string label;
+        [Tooltip("Where it takes place, shown when the level opens.")]
+        public string place;
         [Tooltip("Name on the target counter. Change it freely.")]
         public string enemy = "TARGETS";
         public Color color = Color.white;
@@ -59,6 +61,7 @@ public class GameModes : MonoBehaviour
     public SlingshotController slingshot;
 
     static int current;
+    static bool opening; // the next load starts with the fly-past
     static bool chosen; // the title only opens by itself once per session
 
     public Mode Current => modes[current];
@@ -69,12 +72,17 @@ public class GameModes : MonoBehaviour
 
     // Needed because this project enters play mode without a domain reload.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { current = 0; chosen = false; }
+    static void ResetStatics() { current = 0; chosen = opening = false; }
 
     void Awake()
     {
         Instance = this;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        Application.targetFrameRate = -1; // the browser sets the pace
+        quitButton.gameObject.SetActive(false);
+#else
         Application.targetFrameRate = 60; // leaves processor time for the webcam tracker
+#endif
         for (int i = 0; i < modes.Length; i++)
         {
             int index = i;
@@ -124,6 +132,7 @@ public class GameModes : MonoBehaviour
     /// <summary>From the level menu back to the title screen, giving up the running level.</summary>
     public void ToTitle()
     {
+        if (IrisWipe.Busy) return;
         chosen = false;
         Restart();
     }
@@ -135,6 +144,15 @@ public class GameModes : MonoBehaviour
 #else
         Application.Quit();
 #endif
+    }
+
+    void Start() { if (chosen && opening) OpenLevel(); }
+
+    void OpenLevel()
+    {
+        opening = false;
+        AnimeCameraRig.Instance.Intro();
+        GameHUD.Instance.ShowBanner($"LEVEL {current + 1}\n<size=74>{Current.place}</size>", Color.Lerp(Current.color, Color.white, 0.45f), 2.6f);
     }
 
     void Update()
@@ -182,24 +200,33 @@ public class GameModes : MonoBehaviour
     {
         index = Mathf.Clamp(index, 0, modes.Length - 1);
         bool reload = index != current || chosen;
+        if (IrisWipe.Busy) return;
         current = index;
-        chosen = true;
+        chosen = opening = true;
         if (reload) { Restart(); return; }
-        menu.SetActive(false);
-        ShowHome(true);
+        IrisWipe.Play(() =>
+        {
+            menu.SetActive(false);
+            ShowHome(true);
+            OpenLevel();
+        });
     }
 
     /// <summary>After a win: the next harder mode, or the menu after the last one.</summary>
     public void Advance()
     {
-        if (current < modes.Length - 1) current++;
+        if (IrisWipe.Busy) return;
+        if (current < modes.Length - 1) { current++; opening = true; }
         else chosen = false;
         Restart();
     }
 
     public void Restart()
     {
-        Time.timeScale = 1f;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        IrisWipe.Play(() =>
+        {
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        });
     }
 }

@@ -135,7 +135,7 @@ public class SlingshotController : MonoBehaviour
     }
 
     /// <summary>Point to aim; press and drag down to pull; drag sideways to fine-tune; scroll moves the aim up and down.</summary>
-    void ReadMouse(Mouse mouse, bool pressed)
+    void ReadMouse(Pointer mouse, bool pressed)
     {
         Vector2 pos = mouse.position.ReadValue();
         if (pressed && state == State.Flying && bird) bird.TryUsePower();
@@ -155,11 +155,11 @@ public class SlingshotController : MonoBehaviour
         }
 
         lastClick = Time.unscaledTime;
-        mouseAimStart.y = Mathf.Clamp(mouseAimStart.y + Mathf.Clamp(mouse.scroll.ReadValue().y, -1, 1) * 0.04f, -1, 1);
+        mouseAimStart.y = Mathf.Clamp(mouseAimStart.y + Mathf.Clamp(mouse is Mouse m ? m.scroll.ReadValue().y : 0f, -1, 1) * 0.04f, -1, 1);
         Vector2 drag = (pos - mouseStart) / Screen.height;
         targetPull = Mathf.Clamp01(-drag.y / 0.35f);
         targetAim = new Vector2(Mathf.Clamp(mouseAimStart.x - drag.x * 0.9f, -1, 1), mouseAimStart.y);
-        if (!mouse.leftButton.isPressed) { mouseHolding = false; Release(0f); }
+        if (!mouse.press.isPressed) { mouseHolding = false; Release(0f); }
     }
 
     Vector2 AimUnderCursor(Vector2 screen)
@@ -173,7 +173,7 @@ public class SlingshotController : MonoBehaviour
     }
 
     /// <summary>The fort ignores hits while it settles, so shooting waits for that too.</summary>
-    bool CanShoot => state == State.Ready && bird && Time.timeSinceLevelLoad > Destructible.SettleTime;
+    bool CanShoot => state == State.Ready && bird && !AnimeCameraRig.Instance.InIntro && Time.timeSinceLevelLoad > Destructible.SettleTime;
 
     void BeginHold()
     {
@@ -200,6 +200,7 @@ public class SlingshotController : MonoBehaviour
         }
         targetPull = 0f;
         if (state != State.Ready || shot.pull < minPull) return;
+        arriving = 1f;
         aim = shot.aim;
         pull = shot.pull;
         aimTarget = PointOnFort(aim);
@@ -225,9 +226,10 @@ public class SlingshotController : MonoBehaviour
         }
 
         ReadWebcam();
-        var mouse = Mouse.current;
-        bool pressed = mouse != null && mouse.leftButton.wasPressedThisFrame && !(EventSystem.current && EventSystem.current.IsPointerOverGameObject());
+        var mouse = Pointer.current; // a finger on a touch screen works like the mouse
+        bool pressed = mouse != null && mouse.press.wasPressedThisFrame && !(EventSystem.current && EventSystem.current.IsPointerOverGameObject());
         if (pressed && !(holding && !mouseHolding)) lastClick = Time.unscaledTime;
+        if (pressed || holding || wasPinched) AnimeCameraRig.Instance.SkipIntro();
         bool webcam = WebcamActive && !mouseHolding;
         if (!webcam)
         {
@@ -235,7 +237,7 @@ public class SlingshotController : MonoBehaviour
             if (mouse != null) ReadMouse(mouse, pressed);
         }
 
-        if (state == State.Ready && GameHUD.Instance.StageClear) EndStage(); // the last target fell after the new bird was loaded
+        if (state != State.Ended && GameHUD.Instance.StageClear && (clearFor += Time.unscaledDeltaTime) > 1.2f) EndStage(); // after the slow motion
         bool ready = state == State.Ready;
         float k = 1 - Mathf.Exp(-18f * Time.unscaledDeltaTime);
         aim = Vector2.Lerp(aim, targetAim, k);
@@ -255,7 +257,7 @@ public class SlingshotController : MonoBehaviour
         }
 
         GameHUD.Instance.SetPower(pull, holding, webcam);
-        GameHUD.Instance.SetAim(aimTarget, state == State.Ready, pull >= fullReachPull);
+        GameHUD.Instance.SetAim(aimTarget, state == State.Ready && !AnimeCameraRig.Instance.InIntro, pull >= fullReachPull);
         GameHUD.Instance.SetPowerPrompt(state == State.Flying && bird && bird.PowerReady ? bird : null);
         if (state == State.Ready) AnimeCameraRig.Instance.SetAim(aim, pull);
     }
@@ -317,7 +319,8 @@ public class SlingshotController : MonoBehaviour
         return (flat / x * Mathf.Cos(pitch) + Vector3.up * Mathf.Sin(pitch)).normalized;
     }
 
-    float sinceLaunch = 9f, launchPower;
+    float sinceLaunch = 9f, launchPower, clearFor, arriving = 1f;
+    Vector3 arriveFrom;
 
     void ApplyPose()
     {
@@ -335,7 +338,15 @@ public class SlingshotController : MonoBehaviour
         if (state == State.Ready && bird)
         {
             Vector3 strain = Random.insideUnitSphere * (Mathf.Max(0, pull - 0.75f) * 0.05f);
-            bird.transform.SetPositionAndRotation(seat + strain, Quaternion.LookRotation(dir));
+            Vector3 at = seat + strain;
+            Quaternion turn = Quaternion.LookRotation(dir);
+            if (arriving < 1f) // jumping in from the grass
+            {
+                arriving = Mathf.Min(1f, arriving + Time.deltaTime / 0.45f);
+                at = Vector3.Lerp(arriveFrom, at, arriving) + Vector3.up * (Mathf.Sin(arriving * Mathf.PI) * 1.5f);
+                turn *= Quaternion.Euler(-360f * arriving, 0, 0);
+            }
+            bird.transform.SetPositionAndRotation(at, turn);
         }
 
         if (state != State.Ready) seat += dir * (twang * 0.7f);
@@ -435,6 +446,11 @@ public class SlingshotController : MonoBehaviour
         CancelPull();
         state = State.Ended;
         flightTime = resetDelay - 2.5f; // hold on the banner before the next stage
+        if (!GameHUD.Instance.StageClear) return;
+        flightTime = resetDelay - 5f;
+        AnimeCameraRig.Instance.Celebrate();
+        AnimeVFX.Instance.Fireworks(StageFloor, 4.6f);
+        if (WaitingBirds.Instance) WaitingBirds.Instance.Cheer();
     }
 
     void FinishStage()
@@ -453,6 +469,13 @@ public class SlingshotController : MonoBehaviour
         }
         for (int i = 0; i < Stock.Length && Stock[selected] <= 0; i++) selected = (selected + 1) % Stock.Length; // that kind ran out
         if (!bird) bird = Instantiate(birdPrefabs[selected]);
+        if (WaitingBirds.Instance)
+        {
+            Vector3? from = WaitingBirds.Instance.Take(selected);
+            arriving = from.HasValue ? 0f : 1f;
+            arriveFrom = from ?? Vector3.zero;
+            WaitingBirds.Instance.Show(birdPrefabs, Stock, selected);
+        }
         BirdSelector.Instance.Show(selected, birdPrefabs[selected], Stock);
         state = State.Ready;
         pull = 0f;

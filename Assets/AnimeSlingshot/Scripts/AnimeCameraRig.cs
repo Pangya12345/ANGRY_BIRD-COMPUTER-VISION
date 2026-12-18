@@ -16,6 +16,12 @@ public class AnimeCameraRig : MonoBehaviour
     Vector2 aim;
     float pull, trauma, fovPunch, hitstopUntil, smooth = 0.15f;
     bool following, impacted, titled;
+    float intro = -1f, party = -1f, slowUntil;
+
+    const float IntroTime = 2.8f;
+
+    /// <summary>True while the camera flies from the fort back to the slingshot.</summary>
+    public bool InIntro => intro >= 0f;
 
     void Awake()
     {
@@ -39,6 +45,26 @@ public class AnimeCameraRig : MonoBehaviour
 
     public void Punch(float degrees) => fovPunch += degrees;
 
+    /// <summary>Opening shot of a level: past the creatures, then back to the slingshot.</summary>
+    public void Intro() => intro = 0f;
+    public void SkipIntro() { if (intro >= 0f) { intro = -1f; smooth = 0.3f; } }
+
+    /// <summary>Slow motion for the winning hit.</summary>
+    public void SlowMotion(float seconds)
+    {
+        slowUntil = Time.unscaledTime + seconds;
+        if (!GameModes.Instance.Paused && Time.timeScale > 0.3f) Time.timeScale = 0.3f;
+    }
+
+    /// <summary>Circles the beaten fort until the next level loads.</summary>
+    public void Celebrate()
+    {
+        following = false;
+        party = 0f;
+    }
+
+    float Clock => Time.unscaledTime < slowUntil ? 0.3f : 1f;
+
     public void Follow(Bird bird, float power)
     {
         target = bird;
@@ -58,7 +84,8 @@ public class AnimeCameraRig : MonoBehaviour
 
     void LateUpdate()
     {
-        if (hitstopUntil > 0 && Time.unscaledTime >= hitstopUntil) { hitstopUntil = 0; Time.timeScale = GameModes.Instance.Paused ? 0f : 1f; }
+        if (hitstopUntil > 0 && Time.unscaledTime >= hitstopUntil) { hitstopUntil = 0; Time.timeScale = GameModes.Instance.Paused ? 0f : Clock; }
+        if (slowUntil > 0 && Time.unscaledTime >= slowUntil) { slowUntil = 0; if (!GameModes.Instance.Paused && hitstopUntil == 0) Time.timeScale = 1f; }
 
         Vector3 wantPos, wantLook;
         if (GameModes.Instance.TitleOpen)
@@ -69,6 +96,25 @@ public class AnimeCameraRig : MonoBehaviour
             wantLook = new Vector3(Mathf.Sin(t) * 1.5f - 3.6f, floor + 4.9f, 31f); // the fort sits right of the menu
             if (!titled) { titled = true; position = wantPos; look = wantLook; }
             smooth = 0.9f;
+        }
+        else if (party >= 0f)
+        {
+            party += Time.unscaledDeltaTime;
+            float floor = GameModes.Instance.Current.stage.transform.position.y, a = party * 0.32f - 0.35f;
+            wantPos = new Vector3(Mathf.Sin(a) * 17f, floor + 6.5f + party * 0.5f, 30f - Mathf.Cos(a) * 19f);
+            wantLook = new Vector3(0, floor + 6.2f, 31f);
+            smooth = 0.8f;
+        }
+        else if (intro >= 0f && !GameModes.Instance.MenuOpen)
+        {
+            float floor = GameModes.Instance.Current.stage.transform.position.y, t = Mathf.Clamp01(intro / IntroTime), k = t * t * (3 - 2 * t);
+            Vector3 a = new Vector3(-9.5f, floor + 3.2f, 20.5f), b = new Vector3(7f, floor + 8.5f, 12f);
+            wantPos = Vector3.Lerp(Vector3.Lerp(a, b, k), Vector3.Lerp(b, aimPosition, k), k);
+            wantLook = Vector3.Lerp(new Vector3(1.5f, floor + 3.4f, 31f), aimLookAt, k);
+            if (intro == 0f) { position = wantPos; look = wantLook; positionVelocity = lookVelocity = Vector3.zero; }
+            smooth = 0.12f;
+            intro += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            if (intro >= IntroTime) SkipIntro();
         }
         else if (following && target)
         {

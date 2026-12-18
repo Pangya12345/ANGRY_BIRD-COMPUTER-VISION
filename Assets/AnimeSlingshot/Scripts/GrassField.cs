@@ -44,6 +44,11 @@ public class GrassField : MonoBehaviour
     {
         Clear();
         if (!material) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        const float share = 0.6f; // browsers draw slower
+#else
+        const float share = 1f;
+#endif
         var rng = new System.Random(7);
         float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
 
@@ -52,7 +57,7 @@ public class GrassField : MonoBehaviour
         {
             vertices.Clear(); normals.Clear(); colors.Clear(); triangles.Clear();
             float density = bladesPerSquareMeter * Mathf.Lerp(1f, 0.45f, Mathf.InverseLerp(5f, 45f, cz));
-            int count = Mathf.RoundToInt(chunkSize * chunkSize * density);
+            int count = Mathf.RoundToInt(chunkSize * chunkSize * density * share);
             for (int i = 0; i < count; i++)
             {
                 float x = cx + R(0, chunkSize), z = cz + R(0, chunkSize);

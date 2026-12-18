@@ -370,6 +370,57 @@ public class AnimeVFX : MonoBehaviour
         Destroy(go);
     }
 
+    static readonly Color[] Party = { new Color(1f, 0.35f, 0.3f), new Color(1f, 0.78f, 0.25f), new Color(0.35f, 0.9f, 1f), new Color(0.55f, 1f, 0.4f), new Color(1f, 0.5f, 0.85f), new Color(0.7f, 0.55f, 1f) };
+
+    /// <summary>Rockets above the beaten fort, and confetti over everything.</summary>
+    public void Fireworks(float floor, float seconds) => StartCoroutine(Celebrate(floor, seconds));
+
+    IEnumerator Celebrate(float floor, float seconds)
+    {
+        ParticleSystem burst = Billboard("Fireworks", glowMaterial, Over(1f, 0.85f, 0f), 0.35f, 1.5f), paper = Billboard("Confetti", petalMaterial, Over(1f, 1f, 0.7f), 0.12f, 1.2f);
+        foreach (var ps in new[] { burst, paper }) { var main = ps.main; main.maxParticles = 1600; }
+        var sway = paper.noise;
+        sway.enabled = true;
+        sway.strength = 0.8f;
+        float end = Time.time + seconds, nextRocket = 0f;
+        while (Time.time < end)
+        {
+            if (Time.time >= nextRocket && Time.time < end - 0.7f)
+            {
+                nextRocket = Time.time + Random.Range(0.16f, 0.42f);
+                StartCoroutine(Rocket(burst, new Vector3(Random.Range(-15f, 15f), floor + 1f, Random.Range(37f, 46f)), Random.Range(11f, 18f)));
+            }
+            Transform cam = Camera.main.transform;
+            for (int i = 0; i < 3; i++)
+                Emit(paper, cam.position + cam.forward * Random.Range(6f, 16f) + cam.right * Random.Range(-9f, 9f) + cam.up * Random.Range(4f, 7f),
+                    new Vector3(Random.Range(-1f, 1f), -2.2f, Random.Range(-1f, 1f)), Random.Range(0.12f, 0.26f), 3.2f, Party[Random.Range(0, Party.Length)], 400f);
+            yield return new WaitForSeconds(0.03f);
+        }
+    }
+
+    IEnumerator Rocket(ParticleSystem burst, Vector3 from, float height)
+    {
+        Color color = Party[Random.Range(0, Party.Length)], second = Party[Random.Range(0, Party.Length)];
+        Vector3 top = from + new Vector3(Random.Range(-2f, 2f), height, 0);
+        for (float t = 0; t < 1; t += Time.deltaTime / 0.55f)
+        {
+            Emit(burst, Vector3.Lerp(from, top, t * (2 - t)), Random.insideUnitSphere * 0.5f, 0.7f, 0.4f, new Color(1f, 0.85f, 0.55f));
+            yield return null;
+        }
+        Emit(stars, top, Vector3.zero, 9f, 0.2f, color);
+        Emit(rings, top, Vector3.zero, 16f, 0.5f, color);
+        int count = 80;
+        float speed = Random.Range(9f, 14f);
+        bool ring = Random.value < 0.3f;
+        Quaternion tilt = Random.rotation;
+        for (int i = 0; i < count; i++)
+        {
+            float y = 1 - 2f * (i + 0.5f) / count, a = i * 2.39996f, q = Mathf.Sqrt(1 - y * y);
+            Vector3 dir = ring ? tilt * new Vector3(Mathf.Cos(i * Mathf.PI * 2 / count), 0, Mathf.Sin(i * Mathf.PI * 2 / count)) : new Vector3(Mathf.Cos(a) * q, y, Mathf.Sin(a) * q);
+            Emit(burst, top, dir * speed * (i % 3 == 0 ? 0.6f : 1f), Random.Range(0.65f, 1.1f), Random.Range(1.1f, 1.9f), i % 3 == 0 ? second : color);
+        }
+    }
+
     void Update()
     {
         if (blastGlow <= 0) return;

@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>Gale's whirlwind: rolls along the flight path, parks at the first structure, and lifts what it catches.</summary>
 public class Whirlwind : MonoBehaviour
 {
-    const float Life = 1.15f, Reach = 1.7f, Height = 3.8f, Strength = 3.5f;
+    const float Life = 1f, Reach = 1.55f, Height = 3.4f, Strength = 3f;
 
     Vector3 travel;
     float age;

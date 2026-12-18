@@ -94,8 +94,8 @@ public class Bird : MonoBehaviour
         switch (power)
         {
             case BirdPower.Rock:
-                targetSize = 1.7f;
-                body.mass *= 1.5f; // velocity is kept, so the hit is half as heavy again
+                targetSize = 1.5f;
+                body.mass *= 1.3f; // velocity is kept, so the hit gets a third heavier
                 break;
             case BirdPower.Triple:
                 foreach (int s in new[] { -1, 1 })
@@ -127,11 +127,22 @@ public class Bird : MonoBehaviour
     {
         HasImpacted = true;
         if (InFlight == this) InFlight = null;
-        Blast(transform.position, 2.7f, body, 0.75f);
+        Blast(transform.position, 2.4f, body, 0.65f);
         visual.gameObject.SetActive(false);
         hitbox.enabled = false;
         body.isKinematic = true;
         foreach (var t in trails) t.emitting = false;
+    }
+
+    /// <summary>Stone, iron or a boulder in between takes the force out of a blast.</summary>
+    static bool Covered(Vector3 from, Vector3 to)
+    {
+        foreach (RaycastHit hit in Physics.RaycastAll(from, to - from, Vector3.Distance(from, to)))
+        {
+            Rigidbody rb = hit.rigidbody;
+            if (!rb || rb.TryGetComponent(out Destructible block) && block.kind == Destructible.Kind.Stone || rb.isKinematic && !rb.TryGetComponent(out Enemy _) && !rb.TryGetComponent(out Bird _)) return true;
+        }
+        return false;
     }
 
     static readonly HashSet<Rigidbody> thrown = new HashSet<Rigidbody>();
@@ -150,7 +161,8 @@ public class Bird : MonoBehaviour
             Vector3 push = ((rb.worldCenterOfMass - center).normalized + Vector3.up * 0.5f) * ((4f + 14f * near) * power);
             if (rb.TryGetComponent(out Enemy enemy))
             {
-                if (near > 0.3f) enemy.KnockOut(push * 0.7f);
+                if (Covered(center, rb.worldCenterOfMass)) near *= 0.3f;
+                if (near > 0.35f) enemy.KnockOut(push * 0.7f);
                 else enemy.Stagger(push * 0.25f);
                 continue;
             }

@@ -26,15 +26,14 @@ public class GameHUD : MonoBehaviour
     static readonly Color[] PopColors = { new Color(1f, 0.85f, 0.15f), new Color(1f, 0.42f, 0.2f), new Color(0.35f, 0.95f, 1f), new Color(1f, 0.45f, 0.75f) };
 
     readonly List<Pop> pops = new List<Pop>();
-    Font font;
+    [Tooltip("Letters of the pop-up words.")]
+    public Font font;
     int score, targets, down;
-    float shownPull, shownScore, lastSmallPop = -9f, bannerAge;
+    float shownPull, shownScore, lastSmallPop = -9f, bannerAge, bannerLife;
 
     void Awake()
     {
         Instance = this;
-        font = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Helvetica Neue", "Arial" }, 64); // sharper than the built-in font
-        foreach (var t in GetComponentsInChildren<Text>(true)) t.font = font;
         bannerText.gameObject.SetActive(false);
         tapText.gameObject.SetActive(false);
         RefreshLabels();
@@ -48,11 +47,17 @@ public class GameHUD : MonoBehaviour
         down++;
         AddScore(1000);
         RefreshLabels();
-        if (StageClear) ShowBanner("STAGE CLEAR!", new Color(1f, 0.86f, 0.3f));
+        if (!StageClear) return;
+        int saved = BirdsLeft;
+        AddScore(saved * 500);
+        ShowBanner("STAGE CLEAR!" + (saved > 0 ? $"\n<size=58>{saved} {(saved == 1 ? "BIRD" : "BIRDS")} SAVED   +{saved * 500}</size>" : ""), new Color(1f, 0.86f, 0.3f));
+        AnimeCameraRig.Instance.SlowMotion(1.1f);
     }
 
-    public void ShowBanner(string message, Color color)
+    /// <summary>Big words across the screen; they stay unless a time is given.</summary>
+    public void ShowBanner(string message, Color color, float seconds = 999f)
     {
+        bannerLife = seconds;
         bannerText.text = message;
         bannerText.color = color;
         bannerAge = 0f;
@@ -62,7 +67,7 @@ public class GameHUD : MonoBehaviour
     public void SetWind(float wind)
     {
         windText.gameObject.SetActive(Mathf.Abs(wind) > 0.05f);
-        string arrows = new string(wind < 0 ? '←' : '→', Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(wind)), 1, 4));
+        string arrows = new string(wind < 0 ? '<' : '>', Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(wind)), 1, 4));
         windText.text = $"WIND  {arrows}  " + Mathf.Abs(wind).ToString("0.0", CultureInfo.InvariantCulture); // same digits on every computer
     }
 
@@ -79,7 +84,7 @@ public class GameHUD : MonoBehaviour
         gauge.SetValue(pull, holding);
         powerText.text = Mathf.RoundToInt(pull * 100) + "%";
         powerText.color = Color.Lerp(Color.white, new Color(1f, 0.75f, 0.2f), pull);
-        inputText.text = webcam ? "● WEBCAM" : "● MOUSE";
+        inputText.text = webcam ? "HANDS" : "MOUSE";
         inputText.color = webcam ? new Color(0.45f, 1f, 0.6f) : new Color(1f, 0.9f, 0.6f);
     }
 
@@ -138,7 +143,7 @@ public class GameHUD : MonoBehaviour
         text.font = font;
         text.text = message;
         text.fontSize = 96;
-        text.fontStyle = FontStyle.BoldAndItalic;
+        text.fontStyle = FontStyle.Italic;
         text.alignment = TextAnchor.MiddleCenter;
         text.horizontalOverflow = HorizontalWrapMode.Overflow;
         text.verticalOverflow = VerticalWrapMode.Overflow;
@@ -171,7 +176,9 @@ public class GameHUD : MonoBehaviour
         if (bannerText.gameObject.activeSelf)
         {
             bannerAge += Time.unscaledDeltaTime;
-            bannerText.transform.localScale = Vector3.one * (Bounce(bannerAge / 0.5f) * (1 + Mathf.Sin(bannerAge * 4f) * 0.02f));
+            float leave = Mathf.Clamp01((bannerAge - bannerLife) / 0.25f);
+            bannerText.transform.localScale = Vector3.one * (Bounce(bannerAge / 0.5f) * (1 + Mathf.Sin(bannerAge * 4f) * 0.02f) * (1 - leave * leave));
+            if (leave >= 1) bannerText.gameObject.SetActive(false);
         }
 
         var cam = Camera.main;

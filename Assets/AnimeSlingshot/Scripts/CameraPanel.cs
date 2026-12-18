@@ -61,11 +61,13 @@ public class CameraPanel : MonoBehaviour
             case TrackerLink.CameraState.Starting: return ("STARTING THE CAMERA...", Waiting);
             case TrackerLink.CameraState.Installing: return ("SETTING UP...\n<size=22>this takes a few minutes, once</size>", Waiting);
             case TrackerLink.CameraState.NotInstalled: return ("HAND CONTROL\n<size=22>press SET UP once (needs internet), or use the mouse</size>", Waiting);
-            case TrackerLink.CameraState.NoCamera: return ("NO CAMERA FOUND\n<size=22>plug one in - the mouse works too</size>", Bad);
+            case TrackerLink.CameraState.NoCamera: return (Application.platform == RuntimePlatform.WebGLPlayer
+                ? "NO CAMERA\n<size=22>allow it next to the web address, or use the mouse</size>" : "NO CAMERA FOUND\n<size=22>plug one in - the mouse works too</size>", Bad);
             case TrackerLink.CameraState.Dark: return ("THE PICTURE IS BLACK\n<size=22>open the lens cover or switch camera</size>", Bad);
             case TrackerLink.CameraState.NoModel: return ("TRACKING FILES MISSING\n<size=22>connect to the internet once - the mouse works</size>", Bad);
             case TrackerLink.CameraState.Failed: return ("CAMERA UNAVAILABLE\n<size=22>the mouse works - see tracker/tracker.log</size>", Bad);
-            default: return ("CAMERA OFF\n<size=22>playing with the mouse</size>", new Color(0.8f, 0.85f, 1f));
+            default: return (Application.platform == RuntimePlatform.WebGLPlayer
+                ? "PLAY WITH YOUR HANDS\n<size=22>press ON to use your camera\nthe picture stays on your computer</size>" : "CAMERA OFF\n<size=22>playing with the mouse</size>", new Color(0.8f, 0.85f, 1f));
         }
     }
 }

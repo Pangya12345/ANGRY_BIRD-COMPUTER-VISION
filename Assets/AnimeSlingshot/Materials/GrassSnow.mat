@@ -43,7 +43,7 @@ Material:
     - _Wind: 0.14
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.7254902, g: 0.65882355, b: 0.5568628, a: 1}
+    - _BaseColor: {r: 0.7882353, g: 0.7490196, b: 0.6901961, a: 1}
     - _DeepShadowColor: {r: 0.42352942, g: 0.4862745, b: 0.59607846, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 0}
     - _OutlineColor: {r: 0.12999997, g: 0.06999998, b: 0.11999995, a: 1}
