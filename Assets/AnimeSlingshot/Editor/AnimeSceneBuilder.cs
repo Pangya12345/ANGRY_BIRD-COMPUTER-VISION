@@ -180,7 +180,7 @@ public static partial class AnimeSceneBuilder
         plank = Toon("PlankWood", Hex("B4824E"), 2, Pattern(1, "6C452A"));
         darkWood = Toon("DarkWood", Hex("7C5140"), 2, Pattern(1, "452A22"));
         stone = Toon("MossyStone", Hex("AAA69E"), 2, Pattern(2, "5C5856", "7C8A44"));
-        crystal = Toon("Crystal", new Color(0.30f, 0.92f, 1f, 0.5f), 0, Pattern(6, "E8FFFF", null, 1, m =>
+        crystal = Toon("Crystal", new Color(0.30f, 0.92f, 1f, 0.24f), 0, Pattern(6, "E8FFFF", null, 1, m =>
         {
             m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
             m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
@@ -676,18 +676,12 @@ public static partial class AnimeSceneBuilder
             t.GetComponent<Enemy>().knockoutImpulse = nerve;
         }
 
-        // Places a bomb can hide: indoors, upstairs, and behind or beside the fort.
-        void Bombs(Transform stage, int count, params Vector3[] more)
+        // Where they stand is drawn at random, in view of the player, each time the level opens.
+        void Bombs(Transform stage, int count)
         {
             var hidden = stage.gameObject.AddComponent<HiddenTnt>();
             hidden.prefab = tnt;
             hidden.count = count;
-            hidden.spots = new[]
-            {
-                new Vector3(-2.35f, 0, 0.2f), new Vector3(2.35f, 0, 0.2f), new Vector3(-0.5f, 0, 1.2f), new Vector3(0.5f, 0, 1f), new Vector3(-4.6f, 0, 0.9f), new Vector3(4.6f, 0, 0.7f),
-                new Vector3(-3.35f, 3.43f, 0.4f), new Vector3(3.35f, 3.43f, 0.2f), new Vector3(-1.4f, 3.43f, 0.3f), new Vector3(1.4f, 3.43f, 0.4f), new Vector3(0, 6.73f, 0.86f),
-                new Vector3(-1.9f, 0, 3.4f), new Vector3(1.7f, 0, 3.2f),
-            }.Concat(more).ToArray();
         }
 
         // Each level adds heavier stone, more cover and tougher targets to the one before.
@@ -704,7 +698,7 @@ public static partial class AnimeSceneBuilder
         Target(easy, 0, 3.42f, -0.5f);
         Target(easy, 0, 6.72f, 0);
         Target(easy, -6.2f, 1.1f, -1.6f);
-        Bombs(easy, 2, new Vector3(-7.3f, 0, -0.1f), new Vector3(6.1f, 0, 0.1f));
+        Bombs(easy, 2);
 
         enemy = boneca;
         Transform normal = Stage("Stage Normal - Night", 1.5f, 2f, 18f);
@@ -721,7 +715,7 @@ public static partial class AnimeSceneBuilder
             Target(normal, side * 7.2f, top, -0.45f);
             Shield(normal, side * 7.2f, top, -1.48f, 2f, 0.8f);
         }
-        Bombs(normal, 2, new Vector3(-1.3f, 0, -3f), new Vector3(1.2f, 0, -3f), new Vector3(-7.2f, 0, 0.9f), new Vector3(7.2f, 0, 0.9f));
+        Bombs(normal, 2);
 
         enemy = patapim;
         Transform hard = Stage("Stage Hard - Snow Mountain", 2f, 3f, 23f);
@@ -742,7 +736,7 @@ public static partial class AnimeSceneBuilder
         }
         Target(hard, -3.2f, 0, -6.5f, 2.2f);
         Target(hard, 3.2f, 0, -7.6f, 2.2f);
-        Bombs(hard, 2, new Vector3(-1.3f, 0, -3f), new Vector3(1.2f, 0, -3f), new Vector3(-7.4f, 0, 0.9f), new Vector3(7.4f, 0, 0.9f));
+        Bombs(hard, 2);
 
         // The beach fort is the same carpentry in driftwood, coral stone and palm thatch, armoured with iron.
         var inlandSet = (honey, plank, darkWood, stone, roof);
@@ -752,7 +746,7 @@ public static partial class AnimeSceneBuilder
         BuildTower(beach);
         BuildWall(beach, 6, 4, -3.9f);
         Shield(beach, 0, 3.42f, -2.05f, 3.2f, 1.35f, 0.35f, iron);
-        foreach (int side in new[] { -1, 1 }) Shield(beach, side * 2.75f, 3.42f, -2.05f, 1.5f, 1f);
+        foreach (int side in new[] { -1, 1 }) Shield(beach, side * 2.75f, 3.42f, -2.05f, 1.5f, 0.3f); // low enough to see TNT behind it
         Shield(beach, 0, 6.72f, -1.08f, 2.1f, 1f, 0.28f, iron);
         Rocks(beach, (-6.4f, -4.7f, 2.6f), (6.3f, -4.8f, 2.5f), (-3.6f, -8.8f, 1.45f), (3.2f, -10f, 1.5f), (0.1f, -7.4f, 1.3f));
         Target(beach, 0, 0, -1.3f);
@@ -770,7 +764,7 @@ public static partial class AnimeSceneBuilder
         Target(beach, 0, 2.2f, -5.4f);
         Target(beach, -3.4f, 0, -7.2f, 2.4f);
         Target(beach, 3.4f, 0, -8.4f, 2.4f);
-        Bombs(beach, 2, new Vector3(-1.4f, 0, -2.95f), new Vector3(1.4f, 0, -2.95f), new Vector3(0, 0, -2.75f), new Vector3(-7.3f, 0, 0.9f), new Vector3(7.3f, 0, 0.9f));
+        Bombs(beach, 2);
         (honey, plank, darkWood, stone, roof) = inlandSet;
 
         normal.gameObject.SetActive(false); // GameModes activates the chosen stage
@@ -1720,7 +1714,7 @@ public static partial class AnimeSceneBuilder
         Label("Title", board.transform, "HOW TO PLAY", 60, gold, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0, -36), 4);
         var rows = new[]
         {
-            ("GOAL", "Knock out every target before you run out of birds. Find the hidden TNT for a big bang."),
+            ("GOAL", "Knock out every target before you run out of birds. Hit the TNT in the building for a big bang."),
             ("CAMERA", "Point a finger at the fort to move the crosshair. Pinch with the other hand and pull back, then open your fingers to fire.\nOne hand works too: point, pinch, pull down, open. If you can stand back, aim and draw it like a real bow."),
             ("MOUSE", "Point at the fort, hold the left button, drag down to pull, release to fire. Dragging sideways fine-tunes the aim."),
             ("PULL", "Pull past the gold mark on the gauge and the bird flies to the crosshair. Wind can still push it aside."),
